@@ -7,5 +7,5 @@ fn main() {
     }
     println!("insts {} draws {}", g.inst.len() / 28, g.draws.len() / 4);
     println!("meta {} bytes", g.meta.len());
-    println!("{}", &g.meta[..600.min(g.meta.len())]);
+    println!("{}", g.meta);
 }

@@ -56,6 +56,8 @@ export class Renderer {
     this.scale = 1;
     this.lost = false;
     this.frameMs = 16;
+    this.calm = 0;
+    this.retry = 4000;
     device.lost.then((info) => {
       this.lost = true;
       if (info.reason !== 'destroyed') opts.onLost?.(info);
@@ -100,6 +102,10 @@ export class Renderer {
       usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING,
     });
     this.mirrorDepth = device.createTexture({ size: [MIRROR_W, MIRROR_H], format: 'depth32float', usage: GPUTextureUsage.RENDER_ATTACHMENT });
+    // Views are made once: a new view per frame also means a new framebuffer per frame.
+    this.shadowView = this.shadowTex.createView();
+    this.mirrorView = this.mirrorTex.createView();
+    this.mirrorDepthView = this.mirrorDepth.createView();
     this.dummyTex = device.createTexture({ size: [1, 1], format: 'rgba8unorm-srgb', usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST });
     device.queue.writeTexture({ texture: this.dummyTex }, new Uint8Array([20, 22, 26, 255]), {}, [1, 1]);
     this.atlasTex = uploadWithMips(device, paintAtlas(engine.meta));
@@ -241,16 +247,24 @@ export class Renderer {
     return this.w / Math.max(1, this.h);
   }
 
-  /** Lower the internal resolution when frames are slow, raise it again when fast. */
+  /**
+   * Dynamic resolution. Frames are measured by the display's frame interval, so "fast"
+   * can only mean "holding the refresh rate": after a calm period one step is tried again,
+   * and the wait doubles every time that step has to be taken back.
+   */
   adapt(ms) {
     this.frameMs += (ms - this.frameMs) * 0.05;
+    this.calm += ms;
     if (this.frameMs > 24 && this.scale > 0.55) {
       this.scale = Math.max(0.55, this.scale - 0.1);
-      this.frameMs = 16;
+      this.retry = Math.min(60000, this.retry * 2);
+      this.frameMs = 17;
+      this.calm = 0;
       this.resize();
-    } else if (this.frameMs < 13 && this.scale < 1) {
+    } else if (this.frameMs < 19 && this.scale < 1 && this.calm > this.retry) {
       this.scale = Math.min(1, this.scale + 0.05);
-      this.frameMs = 16;
+      this.frameMs = 17;
+      this.calm = 0;
       this.resize();
     }
   }
@@ -303,7 +317,7 @@ export class Renderer {
     {
       const pass = enc.beginRenderPass({
         colorAttachments: [],
-        depthStencilAttachment: { view: this.shadowTex.createView(), depthClearValue: 1, depthLoadOp: 'clear', depthStoreOp: 'store' },
+        depthStencilAttachment: { view: this.shadowView, depthClearValue: 1, depthLoadOp: 'clear', depthStoreOp: 'store' },
       });
       pass.setPipeline(this.pipes.shadow);
       pass.setBindGroup(0, this.bgShadow);
@@ -317,8 +331,8 @@ export class Renderer {
     // --- Mirrors (only while sitting in the vehicle).
     if (hud[HUD.MIRRORS] > 0.5) {
       const pass = enc.beginRenderPass({
-        colorAttachments: [{ view: this.mirrorTex.createView(), clearValue: { r: 0, g: 0, b: 0, a: 1 }, loadOp: 'clear', storeOp: 'store' }],
-        depthStencilAttachment: { view: this.mirrorDepth.createView(), depthClearValue: 0, depthLoadOp: 'clear', depthStoreOp: 'discard' },
+        colorAttachments: [{ view: this.mirrorView, clearValue: { r: 0, g: 0, b: 0, a: 1 }, loadOp: 'clear', storeOp: 'store' }],
+        depthStencilAttachment: { view: this.mirrorDepthView, depthClearValue: 0, depthLoadOp: 'clear', depthStoreOp: 'discard' },
       });
       pass.setBindGroup(1, this.bgInst);
       pass.setVertexBuffer(0, this.vbuf);

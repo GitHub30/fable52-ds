@@ -812,14 +812,23 @@ impl Game {
             self.cam_orbit.1 = clamp(self.cam_orbit.1 + self.look.1, -0.12, 0.9);
             let yaw = vyaw + 2.35 + self.cam_orbit.0;
             let pitch = 0.2 + self.cam_orbit.1;
-            let dist = len * 0.95 + 4.6;
+            let dist = len * 1.05 + 5.0;
             let tgt = vpos + v3(0.0, height * 0.18, 0.0);
             let back = V2::from_yaw(yaw);
             let e = tgt - back.v3(0.0) * (dist * pitch.cos()) + v3(0.0, dist * pitch.sin() + 0.5, 0.0);
-            eye = e;
-            target = tgt;
-            up = V3::UP;
             fov = 42.0 * DEG;
+            // The menu panels cover the left and the bottom right of the screen: frame the
+            // vehicle in the free area by sliding the camera sideways and down.
+            let mut off = V3::ZERO;
+            if self.mode == MODE_MENU && self.aspect > 1.25 {
+                let fwd = (tgt - e).norm();
+                let right = fwd.cross(V3::UP).norm();
+                let half_h = (fov * 0.5).tan() * dist;
+                off = right * (-0.4 * half_h * self.aspect.min(2.4)) + right.cross(fwd) * (-0.3 * half_h);
+            }
+            eye = e + off;
+            target = tgt + off;
+            up = V3::UP;
             self.cam_yaw = yaw;
         } else if self.on_foot {
             self.cam_yaw = wrap_angle(self.cam_yaw - self.look.0);
@@ -1355,6 +1364,69 @@ fn obb_dist(o: &Obb, p: V2) -> f32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A player drives the first lesson through the input path (steering sign included),
+    /// at a smooth frame rate and at the slow frames of a weak device.
+    #[test]
+    fn manual_first_lesson_passes() {
+        for dt in [1.0f32 / 60.0, 0.1] {
+            let mut g = Game::new();
+            assert!(g.start_lesson(0, false));
+            let run = |g: &mut Game, secs: f32| {
+                let mut t = 0.0;
+                while t < secs {
+                    g.frame(dt, 1.7);
+                    t += dt;
+                }
+            };
+            run(&mut g, 1.0);
+            g.command(cmd::BELT, 0);
+            g.input.brake = 1.0;
+            run(&mut g, 0.8);
+            g.command(cmd::ENGINE, 0);
+            run(&mut g, 0.6);
+            g.command(cmd::GEAR, 3);
+            run(&mut g, 0.6);
+            g.command(cmd::PBRAKE, 0);
+            run(&mut g, 0.6);
+            g.command(cmd::SIGNAL, -1);
+            run(&mut g, 0.6);
+            assert_eq!(g.hud[hud::STEP], 6.0, "start-up steps (dt {dt})");
+            g.input.brake = 0.0;
+            // Route polyline as the minimap gets it.
+            let pts: Vec<V2> = g.route.chunks(2).filter(|c| !c[0].is_nan()).map(|c| v2(c[0], c[1])).collect();
+            let mut t = 0.0;
+            while g.mode == MODE_LESSON && g.hud[hud::STEP] < 8.0 && t < 120.0 {
+                let p = v2(g.hud[hud::X], g.hud[hud::Z]);
+                let near = (0..pts.len()).min_by(|a, b| pts[*a].dist(p).partial_cmp(&pts[*b].dist(p)).unwrap()).unwrap();
+                let mut k = near;
+                while k + 1 < pts.len() && pts[k].dist(p) < 7.0 {
+                    k += 1;
+                }
+                let d = pts[k] - p;
+                let err = wrap_angle((-d.x).atan2(-d.z) - g.hud[hud::YAW]);
+                // Host convention: positive steer is to the right, positive yaw error is to the left.
+                g.input.steer = clamp(-err * 2.0, -1.0, 1.0);
+                let stopping = g.hud[hud::STEP] == 7.0 && g.hud[hud::DIST] < 1.2;
+                let target = if g.hud[hud::STEP] == 7.0 && g.hud[hud::DIST] < 10.0 { 5.0 } else { 11.0 };
+                g.input.throttle = if !stopping && g.hud[hud::SPEED] < target { 0.6 } else { 0.0 };
+                g.input.brake = if stopping { 1.0 } else { 0.0 };
+                g.frame(dt, 1.7);
+                t += dt;
+            }
+            assert_eq!(g.hud[hud::STEP], 8.0, "did not stop in the box (dt {dt}, t {t})");
+            g.input = Input { brake: 1.0, ..Input::default() };
+            g.command(cmd::GEAR, 0);
+            run(&mut g, 0.6);
+            g.command(cmd::PBRAKE, 0);
+            run(&mut g, 0.6);
+            g.command(cmd::ENGINE, 0);
+            run(&mut g, 1.0);
+            assert_eq!(g.mode, MODE_RESULT, "lesson did not finish (dt {dt}, step {})", g.hud[hud::STEP]);
+            assert_eq!(g.hud[hud::PASSED], 1.0);
+            assert_eq!(g.hud[hud::SCORE], 100.0, "penalties: {:?} (dt {dt})", g.log);
+        }
+    }
 
     #[test]
     fn frames_run_in_every_mode() {

@@ -1214,7 +1214,14 @@ impl Run {
         let m = if leg.reverse { self.s } else { self.s + spec.rear_z - spec.front };
         match st.goal {
             Goal::Reach(t) => (t - self.s).max(0.0),
-            Goal::StopZone(a, b) => ((a + b) * 0.5 - m).max(0.0),
+            // Past the far end of the box the value turns negative: the overshoot in metres.
+            Goal::StopZone(a, b) => {
+                if m > b {
+                    b - m
+                } else {
+                    ((a + b) * 0.5 - m).max(0.0)
+                }
+            }
             _ => 0.0,
         }
     }

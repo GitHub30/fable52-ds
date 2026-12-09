@@ -474,6 +474,19 @@ fn loft(stations: &[St], bulge: f32, body: &mut Mesh, glass: &mut Mesh) {
                 }
             }
         }
+        // Windscreen with glazed sides (quarter windows): a slim A-pillar along the edge,
+        // set just inside the glass.
+        if a.top == 1 && a.side == 1 && cabin {
+            let toward = |p: V3, q: V3, d: f32| p + (q - p).norm() * d;
+            for sx in [1.0f32, -1.0] {
+                let nudge = v3(-sx * 0.005, -0.005, 0.0);
+                let (a1, a2, a3) = (pt(a, &ra, 1, sx), pt(a, &ra, 2, sx), pt(a, &ra, 3, sx));
+                let (b1, b2, b3) = (pt(b, &rb, 1, sx), pt(b, &rb, 2, sx), pt(b, &rb, 3, sx));
+                let (ea, eb) = (a2 + nudge, b2 + nudge);
+                body.quad(toward(a2, a1, 0.03) + nudge, toward(b2, b1, 0.03) + nudge, eb, ea, TRIM, trim);
+                body.quad(ea, eb, toward(b2, b3, 0.04) + nudge, toward(a2, a3, 0.04) + nudge, TRIM, trim);
+            }
+        }
     }
     // End caps.
     for (idx, front) in [(0usize, true), (n - 1, false)] {
@@ -578,7 +591,7 @@ fn build_hatch(s: &Spec, body: &mut Mesh, glass: &mut Mesh) {
         st(f + 0.09, 0.22, 0.60, 0.67, 0.78, 0.70, 0, 0),
         st(f + 0.32, 0.17, 0.66, 0.75, 0.865, 0.79, 0, 0),
         st(f + 0.95, 0.16, 0.74, 0.86, 0.888, 0.81, 0, 0),
-        st(f + 1.12, 0.16, 0.82, 0.955, 0.89, 0.80, 1, 0),
+        st(f + 1.12, 0.16, 0.82, 0.955, 0.89, 0.80, 1, 1),
         st(f + 2.0, 0.16, 0.86, 1.395, 0.89, 0.60, 0, 1),
         st(f + 2.92, 0.16, 0.87, 1.43, 0.89, 0.605, 0, 0),
         st(f + 3.0, 0.16, 0.87, 1.43, 0.89, 0.605, 0, 1),
@@ -630,7 +643,7 @@ fn build_kei(s: &Spec, body: &mut Mesh, glass: &mut Mesh) {
         st(f, 0.4, 0.62, 0.68, 0.56, 0.52, 0, 0),
         st(f + 0.06, 0.2, 0.7, 0.8, 0.7, 0.66, 0, 0),
         st(f + 0.3, 0.17, 0.82, 0.92, 0.735, 0.69, 0, 0),
-        st(f + 0.72, 0.17, 0.9, 1.02, 0.737, 0.68, 1, 0),
+        st(f + 0.72, 0.17, 0.9, 1.02, 0.737, 0.68, 1, 1),
         st(f + 1.22, 0.17, 0.92, 1.72, 0.737, 0.62, 0, 1),
         st(f + 1.9, 0.17, 0.92, 1.78, 0.737, 0.63, 0, 0),
         st(f + 1.98, 0.17, 0.92, 1.78, 0.737, 0.63, 0, 1),
