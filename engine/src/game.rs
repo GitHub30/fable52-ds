@@ -134,13 +134,13 @@ struct EnvSet {
 
 const ENVS: [EnvSet; 4] = [
     // Clear day.
-    EnvSet { sun_el: 50.0, sun_az: 145.0, sun: [1.0, 0.95, 0.86, 3.3], zenith: [0.16, 0.34, 0.74], horizon: [0.62, 0.77, 0.94], ground: [0.30, 0.33, 0.28], fog: 0.0016, exposure: 1.0, night: 0.0 },
+    EnvSet { sun_el: 50.0, sun_az: 145.0, sun: [1.0, 0.95, 0.86, 3.3], zenith: [0.13, 0.31, 0.76], horizon: [0.52, 0.70, 0.94], ground: [0.30, 0.33, 0.28], fog: 0.0007, exposure: 0.42, night: 0.0 },
     // Evening.
-    EnvSet { sun_el: 11.0, sun_az: 250.0, sun: [1.0, 0.56, 0.27, 2.7], zenith: [0.15, 0.22, 0.48], horizon: [0.96, 0.60, 0.38], ground: [0.26, 0.22, 0.22], fog: 0.0028, exposure: 1.05, night: 0.4 },
+    EnvSet { sun_el: 11.0, sun_az: 250.0, sun: [1.0, 0.56, 0.27, 2.7], zenith: [0.15, 0.22, 0.48], horizon: [0.96, 0.60, 0.38], ground: [0.26, 0.22, 0.22], fog: 0.0013, exposure: 0.5, night: 0.4 },
     // Night.
-    EnvSet { sun_el: 42.0, sun_az: 200.0, sun: [0.50, 0.60, 0.85, 0.20], zenith: [0.004, 0.008, 0.024], horizon: [0.018, 0.026, 0.055], ground: [0.02, 0.025, 0.04], fog: 0.0022, exposure: 1.25, night: 1.0 },
+    EnvSet { sun_el: 42.0, sun_az: 200.0, sun: [0.50, 0.60, 0.85, 0.20], zenith: [0.004, 0.008, 0.024], horizon: [0.018, 0.026, 0.055], ground: [0.02, 0.025, 0.04], fog: 0.0012, exposure: 0.8, night: 1.0 },
     // Overcast.
-    EnvSet { sun_el: 62.0, sun_az: 160.0, sun: [0.92, 0.94, 0.97, 0.9], zenith: [0.42, 0.47, 0.54], horizon: [0.66, 0.70, 0.74], ground: [0.34, 0.35, 0.35], fog: 0.0055, exposure: 1.0, night: 0.12 },
+    EnvSet { sun_el: 62.0, sun_az: 160.0, sun: [0.92, 0.94, 0.97, 0.9], zenith: [0.42, 0.47, 0.54], horizon: [0.66, 0.70, 0.74], ground: [0.34, 0.35, 0.35], fog: 0.003, exposure: 0.5, night: 0.12 },
 ];
 
 /// Parking spots on the apron for the five vehicles: (x, z, yaw).
@@ -176,6 +176,8 @@ pub struct Game {
     pub input: Input,
     look: (f32, f32),
     pub cam_mode: u8,
+    /// Fixed camera for screenshots: eye, target, vertical field of view in degrees.
+    pub photo: Option<(V3, V3, f32)>,
     cam_yaw: f32,
     cam_orbit: (f32, f32),
     cam_idle: f32,
@@ -306,6 +308,7 @@ impl Game {
             input: Input::default(),
             look: (0.0, 0.0),
             cam_mode: CAM_CHASE,
+            photo: None,
             cam_yaw: 0.0,
             cam_orbit: (0.0, 0.0),
             cam_idle: 9.0,
@@ -843,7 +846,8 @@ impl Game {
                         self.head.1 += (0.0 - self.head.1) * kk;
                     }
                     let glance = steer * 0.16;
-                    let q = vrot.mul(Quat::from_yaw(self.head.0 + glance)).mul(rot_x(self.head.1 - 0.035));
+                    let down = if class == Class::Large { 0.13 } else { 0.035 };
+                    let q = vrot.mul(Quat::from_yaw(self.head.0 + glance)).mul(rot_x(self.head.1 - down));
                     let com = self.specs[a].com;
                     let e = vpos + vrot.rot(eye_d - com);
                     eye = e;
@@ -891,9 +895,17 @@ impl Game {
             }
         }
         // Keep the camera above the ground and smooth its position.
-        let mut eye = eye;
-        let cockpit = !menu && !self.on_foot && self.cam_mode == CAM_COCKPIT;
-        if !cockpit {
+        let (mut eye, mut target, mut up, mut fov) = (eye, target, up, fov);
+        let cockpit = !menu && !self.on_foot && self.cam_mode == CAM_COCKPIT && self.photo.is_none();
+        if let Some((pe, pt, pf)) = self.photo {
+            eye = pe;
+            target = pt;
+            fov = pf * DEG;
+            near = 0.3;
+            let d = (pt - pe).norm();
+            up = if d.y.abs() > 0.98 { v3(0.0, 0.0, -1.0) } else { V3::UP };
+            self.cam_init = false;
+        } else if !cockpit {
             let gh = self.course.height(eye.xz());
             if eye.y < gh + 0.45 {
                 eye.y = gh + 0.45;
@@ -1012,8 +1024,9 @@ impl Game {
                         wheels.push(body.mul(&M4::from_rt(q, centre + off)));
                     }
                 }
-                let ang = -v.steer_angle / spec.max_steer * spec.wheel_lock;
-                let sq = rot_x(spec.steer_tilt - PI * 0.5).mul(Quat::axis_angle(V3::UP, ang));
+                // Local +Y of the wheel mesh points at the driver; a left turn is counter-clockwise.
+                let ang = v.steer_angle / spec.max_steer * spec.wheel_lock;
+                let sq = rot_x(PI * 0.5 - spec.steer_tilt).mul(Quat::axis_angle(V3::UP, ang));
                 let steer_m = body.mul(&M4::from_rt(sq, spec.steer_pos - spec.com));
                 let p = self.paint[vi];
                 (body, la, lb, wheels, steer_m, [p[0], p[1], p[2], 1.0])

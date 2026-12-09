@@ -165,3 +165,13 @@ pub extern "C" fn set_paint(r: f32, g: f32, b: f32) {
         game().set_paint(r, g, b);
     }
 }
+/// Fixed camera for screenshots; `on = 0` returns to the normal cameras.
+#[no_mangle]
+pub extern "C" fn photo_cam(on: u32, ex: f32, ey: f32, ez: f32, tx: f32, ty: f32, tz: f32, fov: f32) {
+    let ok = [ex, ey, ez, tx, ty, tz, fov].iter().all(|v| v.is_finite());
+    game().photo = if on != 0 && ok {
+        Some((math::v3(ex, ey, ez), math::v3(tx, ty, tz), fov.clamp(5.0, 120.0)))
+    } else {
+        None
+    };
+}

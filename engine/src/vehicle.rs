@@ -134,11 +134,11 @@ pub fn specs() -> Vec<Spec> {
             susp_freq: 1.45,
             susp_damp: 0.55,
             susp_bump: 0.085,
-            eye: v3(0.37, 1.165, 0.12),
-            steer_pos: v3(0.37, 0.985, -0.3),
+            eye: v3(0.37, 1.17, 0.26),
+            steer_pos: v3(0.37, 0.9, -0.29),
             steer_tilt: 24.0 * DEG,
             steer_r: 0.18,
-            mirrors: [v3(0.0, 1.27, -0.32), v3(-0.99, 0.98, -0.6), v3(0.99, 0.98, -0.6)],
+            mirrors: [v3(0.0, 1.285, -0.36), v3(-0.99, 0.98, -0.72), v3(0.99, 0.98, -0.72)],
             paint: [0.92, 0.93, 0.95],
             hybrid: true,
             idle_rpm: 1000.0,
@@ -533,21 +533,21 @@ fn seat(m: &mut Mesh, x: f32, y: f32, z: f32, w: f32, col: u32) {
 }
 
 fn dashboard(m: &mut Mesh, s: &Spec, half: f32, y_top: f32, z_front: f32, depth: f32) {
-    let dark = rgb(38, 40, 44);
+    let dark = rgb(74, 77, 84);
     let mt = mat(0.85, 0.0, 0.0, kind::PLAIN);
     m.box_mm(v3(-half, y_top - 0.34, z_front), v3(half, y_top, z_front + depth), dark, mt);
     // Instrument binnacle in front of the driver.
     let bx = s.steer_pos.x;
-    m.box_mm(v3(bx - 0.2, y_top, z_front + depth - 0.2), v3(bx + 0.2, y_top + 0.09, z_front + depth - 0.02), rgb(30, 31, 34), mt);
+    m.box_mm(v3(bx - 0.2, y_top, z_front + depth - 0.2), v3(bx + 0.2, y_top + 0.09, z_front + depth - 0.02), rgb(58, 60, 66), mt);
     // Glowing gauge panel (faces the driver).
     let gz = z_front + depth - 0.018;
-    m.quad(v3(bx - 0.16, y_top + 0.012, gz), v3(bx + 0.16, y_top + 0.012, gz), v3(bx + 0.16, y_top + 0.078, gz), v3(bx - 0.16, y_top + 0.078, gz), rgb(90, 210, 255), mat(0.3, 0.0, 0.8, kind::LAMP0 + CH_DASH));
+    m.quad(v3(bx - 0.16, y_top + 0.012, gz), v3(bx + 0.16, y_top + 0.012, gz), v3(bx + 0.16, y_top + 0.078, gz), v3(bx - 0.16, y_top + 0.078, gz), rgb(40, 110, 150), mat(0.3, 0.0, 0.03, kind::LAMP0 + CH_DASH));
     // Centre display.
-    m.quad(v3(-0.13, y_top - 0.15, z_front + depth + 0.004), v3(0.13, y_top - 0.15, z_front + depth + 0.004), v3(0.13, y_top - 0.02, z_front + depth + 0.004), v3(-0.13, y_top - 0.02, z_front + depth + 0.004), rgb(70, 150, 230), mat(0.3, 0.0, 0.5, kind::LAMP0 + CH_DASH));
+    m.quad(v3(-0.13, y_top - 0.15, z_front + depth + 0.004), v3(0.13, y_top - 0.15, z_front + depth + 0.004), v3(0.13, y_top - 0.02, z_front + depth + 0.004), v3(-0.13, y_top - 0.02, z_front + depth + 0.004), rgb(36, 84, 140), mat(0.3, 0.0, 0.02, kind::LAMP0 + CH_DASH));
     // Steering column.
     let t = s.steer_tilt;
     let col_m = M4::from_rt(Quat::axis_angle(v3(1.0, 0.0, 0.0), 90.0 * DEG - t), s.steer_pos);
-    m.frustum(&col_m.mul(&M4::translate(v3(0.0, -0.42, 0.0))), 0.035, 0.035, 0.42, 8, rgb(30, 31, 34), mt, false);
+    m.frustum(&col_m.mul(&M4::translate(v3(0.0, -0.42, 0.0))), 0.035, 0.035, 0.42, 8, rgb(52, 54, 60), mt, false);
 }
 
 fn plate(m: &mut Mesh, c: V3, cell: u8, hw: f32, hh: f32, facing_front: bool) {
@@ -578,8 +578,8 @@ fn build_hatch(s: &Spec, body: &mut Mesh, glass: &mut Mesh) {
         st(f + 0.09, 0.22, 0.60, 0.67, 0.78, 0.70, 0, 0),
         st(f + 0.32, 0.17, 0.66, 0.75, 0.865, 0.79, 0, 0),
         st(f + 0.95, 0.16, 0.74, 0.86, 0.888, 0.81, 0, 0),
-        st(f + 1.52, 0.16, 0.82, 0.955, 0.89, 0.80, 1, 0),
-        st(f + 2.42, 0.16, 0.86, 1.395, 0.89, 0.60, 0, 1),
+        st(f + 1.12, 0.16, 0.82, 0.955, 0.89, 0.80, 1, 0),
+        st(f + 2.0, 0.16, 0.86, 1.395, 0.89, 0.60, 0, 1),
         st(f + 2.92, 0.16, 0.87, 1.43, 0.89, 0.605, 0, 0),
         st(f + 3.0, 0.16, 0.87, 1.43, 0.89, 0.605, 0, 1),
         st(f + 3.7, 0.16, 0.89, 1.36, 0.89, 0.59, 1, 0),
@@ -609,9 +609,9 @@ fn build_hatch(s: &Spec, body: &mut Mesh, glass: &mut Mesh) {
     plate(body, v3(0.42, 0.52, f + 0.03), 5, 0.2, 0.1, true);
     plate(body, v3(-0.42, 0.66, r - 0.03), 5, 0.2, 0.1, false);
     // Interior.
-    let floor = rgb(34, 35, 38);
-    body.box_mm(v3(-0.84, 0.2, f + 1.1), v3(0.84, 0.3, r - 0.5), floor, trim);
-    dashboard(body, s, 0.84, 0.94, f + 1.5, 0.42);
+    let floor = rgb(60, 62, 68);
+    body.box_mm(v3(-0.84, 0.2, f + 1.0), v3(0.84, 0.3, r - 0.5), floor, trim);
+    dashboard(body, s, 0.84, 0.94, f + 1.14, 0.78);
     let cloth = rgb(72, 74, 82);
     for sx in [-1.0f32, 1.0] {
         seat(body, sx * 0.37, 0.52, 0.22, 0.24, cloth);
@@ -620,7 +620,7 @@ fn build_hatch(s: &Spec, body: &mut Mesh, glass: &mut Mesh) {
     body.box_mm(v3(-0.1, 0.3, f + 1.9), v3(0.1, 0.62, 0.5), rgb(40, 41, 45), trim);
     // Inside rear-view mirror.
     let mp = s.mirrors[0];
-    body.box_mm(v3(mp.x - 0.012, mp.y, mp.z - 0.02), v3(mp.x + 0.012, mp.y + 0.09, mp.z), TRIM, trim);
+    body.box_mm(v3(mp.x - 0.012, mp.y + 0.04, mp.z - 0.03), v3(mp.x + 0.012, mp.y + 0.1, mp.z - 0.008), TRIM, trim);
     side_mirror(body, mp, 0.0, 0.115, 0.032, 0.02, 0, false);
 }
 
@@ -657,7 +657,7 @@ fn build_kei(s: &Spec, body: &mut Mesh, glass: &mut Mesh) {
     plate(body, v3(0.0, 0.7, r + 0.004), 6, 0.165, 0.0825, false);
     plate(body, v3(0.38, 0.6, f + 0.02), 5, 0.17, 0.085, true);
     plate(body, v3(-0.38, 0.52, r - 0.01), 5, 0.17, 0.085, false);
-    body.box_mm(v3(-0.7, 0.2, f + 0.7), v3(0.7, 0.3, r - 0.3), rgb(34, 35, 38), trim);
+    body.box_mm(v3(-0.7, 0.2, f + 0.7), v3(0.7, 0.3, r - 0.3), rgb(60, 62, 68), trim);
     dashboard(body, s, 0.7, 1.05, f + 0.74, 0.4);
     let cloth = rgb(92, 84, 74);
     for sx in [-1.0f32, 1.0] {
@@ -665,7 +665,7 @@ fn build_kei(s: &Spec, body: &mut Mesh, glass: &mut Mesh) {
     }
     seat(body, 0.0, 0.66, 0.75, 0.52, cloth);
     let mp = s.mirrors[0];
-    body.box_mm(v3(mp.x - 0.012, mp.y, mp.z - 0.02), v3(mp.x + 0.012, mp.y + 0.1, mp.z), TRIM, trim);
+    body.box_mm(v3(mp.x - 0.012, mp.y + 0.04, mp.z - 0.03), v3(mp.x + 0.012, mp.y + 0.14, mp.z - 0.008), TRIM, trim);
     side_mirror(body, mp, 0.0, 0.105, 0.03, 0.02, 0, false);
 }
 
@@ -760,7 +760,7 @@ fn build_truck(s: &Spec, body: &mut Mesh, glass: &mut Mesh, large: bool) {
     plate(body, v3(-0.5, rb_y + 0.24, s.rear + 0.004), 6, 0.22, 0.11, false);
     // Cab interior.
     let cab_floor = floor + 0.38;
-    body.box_mm(v3(-cw + 0.05, cab_floor - 0.1, f + 0.3), v3(cw - 0.05, cab_floor, f + cab_len - 0.1), rgb(34, 35, 38), trim);
+    body.box_mm(v3(-cw + 0.05, cab_floor - 0.1, f + 0.3), v3(cw - 0.05, cab_floor, f + cab_len - 0.1), rgb(60, 62, 68), trim);
     dashboard(body, s, cw - 0.05, belt - 0.02, f + 0.28, 0.46);
     let cloth = rgb(64, 70, 92);
     seat(body, s.eye.x, cab_floor + 0.42, s.eye.z + 0.02, 0.25, cloth);
@@ -899,7 +899,7 @@ fn build_wheel(s: &Spec) -> Mesh {
 fn build_steering(s: &Spec) -> Mesh {
     let mut m = Mesh::new();
     let r = s.steer_r;
-    let col = rgb(34, 35, 38);
+    let col = rgb(96, 98, 106);
     let mt = mat(0.75, 0.0, 0.0, kind::PLAIN);
     let segs = 24;
     let tube = 0.017;
@@ -927,7 +927,7 @@ fn build_steering(s: &Spec) -> Mesh {
     // Spokes (T shape) and hub with a marker so rotation is visible.
     m.box_mm(v3(-r, -0.012, -0.022), v3(r, 0.012, 0.022), col, mt);
     m.box_mm(v3(-0.022, -0.012, 0.0), v3(0.022, 0.012, r), col, mt);
-    m.frustum(&M4::translate(v3(0.0, -0.03, 0.0)), 0.055, 0.05, 0.05, 12, rgb(46, 47, 52), mt, true);
+    m.frustum(&M4::translate(v3(0.0, -0.03, 0.0)), 0.055, 0.05, 0.05, 12, rgb(120, 122, 130), mt, true);
     m.box_mm(v3(-0.012, -0.02, -r - 0.004), v3(0.012, 0.02, -r + 0.03), rgb(220, 60, 50), mt);
     m
 }

@@ -110,7 +110,7 @@ fn paint_along(m: &mut Mesh, c: &Course, ri: usize, off: f32, width: f32, dash: 
         let (s0l, s0r, s1l, s1r) = (mk(p0, d0, 1.0), mk(p0, d0, -1.0), mk(p1, d1, 1.0), mk(p1, d1, -1.0));
         let straight = d0.dot(d1) > 0.99999 && !road.hill;
         match &mut run {
-            Some(r) if straight && r.4.dot(d0) > 0.99999 => {
+            Some(r) if straight && r.4.dot(d0) > 0.99999 && (s1r - r.0).len() < 12.0 => {
                 r.2 = s1r;
                 r.3 = s1l;
             }
@@ -453,29 +453,102 @@ fn level_crossing(m: &mut Mesh, c: &Course) {
     }
 }
 
+/// Flat patch split into cells no larger than `cell`, so that no triangle spans a huge
+/// depth range (large triangles lose depth precision when clipped by the near plane).
+fn flat_patch(m: &mut Mesh, cs: [V2; 4], y: f32, cell: f32, col: u32, mt: u32) {
+    let nu = (cs[0].dist(cs[1]).max(cs[3].dist(cs[2])) / cell).ceil().max(1.0) as usize;
+    let nv = (cs[0].dist(cs[3]).max(cs[1].dist(cs[2])) / cell).ceil().max(1.0) as usize;
+    let base = m.v.len() as u32;
+    for j in 0..=nv {
+        let t = j as f32 / nv as f32;
+        let (a, b) = (cs[0] + (cs[3] - cs[0]) * t, cs[1] + (cs[2] - cs[1]) * t);
+        for i in 0..=nu {
+            let p = a + (b - a) * (i as f32 / nu as f32);
+            m.vert(p.v3(y), V3::UP, col, mt);
+        }
+    }
+    let w = (nu + 1) as u32;
+    for j in 0..nv as u32 {
+        for i in 0..nu as u32 {
+            let k = base + j * w + i;
+            m.i.extend_from_slice(&[k, k + 1, k + w + 1, k, k + w + 1, k + w]);
+        }
+    }
+}
+
+/// Grass plane: fine cells around the school, coarse ones out to the mountains.
+fn ground(m: &mut Mesh, col: u32, mt: u32) {
+    let axis = |inner: f32| {
+        let mut v = vec![-2400.0f32, -1300.0, -800.0, -520.0, -360.0, -260.0];
+        let mut x = -inner;
+        while x < inner - 0.01 {
+            v.push(x);
+            x += 16.0;
+        }
+        v.extend_from_slice(&[inner, 260.0, 360.0, 520.0, 800.0, 1300.0, 2400.0]);
+        v
+    };
+    let (xs, zs) = (axis(208.0), axis(176.0));
+    let base = m.v.len() as u32;
+    for z in &zs {
+        for x in &xs {
+            m.vert(v3(*x, GRASS_Y, *z), V3::UP, col, mt);
+        }
+    }
+    let w = xs.len() as u32;
+    for j in 0..zs.len() as u32 - 1 {
+        for i in 0..w - 1 {
+            let k = base + j * w + i;
+            // Counter-clockwise from above (z grows towards the viewer of a north-up map).
+            m.i.extend_from_slice(&[k, k + w, k + w + 1, k, k + w + 1, k + 1]);
+        }
+    }
+}
+
+/// Distant hills: a smooth ring-shaped height field with shared vertices.
 fn mountains(m: &mut Mesh) {
     let mut rng = Rng(0x1234_abcd);
-    let mt = mat(1.0, 0.0, 0.0, kind::FOLIAGE);
-    let n = 72;
-    let mut ring = |r0: f32, r1: f32, hmin: f32, hmax: f32, col: u32, rng: &mut Rng| {
-        let mut hs: Vec<f32> = (0..n).map(|_| rng.range(hmin, hmax)).collect();
-        for _ in 0..2 {
-            let prev = hs.clone();
-            for i in 0..n {
-                hs[i] = (prev[(i + n - 1) % n] + prev[i] * 2.0 + prev[(i + 1) % n]) * 0.25;
-            }
-        }
-        for i in 0..n {
-            let j = (i + 1) % n;
-            let (a0, a1) = (i as f32 / n as f32 * TAU, j as f32 / n as f32 * TAU);
-            let p = |a: f32, r: f32, y: f32| v3(a.cos() * r, y, a.sin() * r);
-            let (k0, k1) = (rng.range(0.92, 1.06), rng.range(0.92, 1.06));
-            // Inward-facing slope.
-            m.quad(p(a0, r0, -2.0), p(a1, r0, -2.0), p(a1, r1 * k1, hs[j]), p(a0, r1 * k0, hs[i]), shade(col, rng.range(0.9, 1.08)), mt);
-        }
+    let mt = mat(1.0, 0.0, 0.0, kind::PLAIN);
+    let n = 120usize;
+    let radii = [330.0f32, 380.0, 440.0, 500.0, 570.0, 660.0, 760.0, 870.0, 990.0, 1150.0];
+    // Radial profile (relative height) per ring and a few angular waves per ring.
+    let profile = [0.0f32, 0.1, 0.24, 0.3, 0.27, 0.48, 0.78, 1.0, 0.9, 0.55];
+    let waves: Vec<[f32; 6]> = (0..radii.len()).map(|_| [rng.range(0.0, TAU), rng.range(0.0, TAU), rng.range(0.0, TAU), rng.range(0.0, TAU), rng.range(0.8, 1.2), rng.range(0.8, 1.2)]).collect();
+    let height = |i: usize, k: usize| {
+        let a = i as f32 / n as f32 * TAU;
+        let w = &waves[k];
+        let nse = 0.62 + 0.2 * (3.0 * a + w[0]).sin() + 0.13 * (7.0 * a + w[1]).sin() + 0.09 * (13.0 * a + w[2]).sin() + 0.05 * (29.0 * a + w[3]).sin();
+        -2.0 + 210.0 * profile[k] * nse.max(0.15)
     };
-    ring(330.0, 520.0, 22.0, 60.0, rgb(86, 128, 84), &mut rng);
-    ring(520.0, 900.0, 80.0, 210.0, rgb(98, 126, 132), &mut rng);
+    let pos = |i: usize, k: usize| {
+        let a = (i % n) as f32 / n as f32 * TAU;
+        v3(a.cos() * radii[k], height(i % n, k), a.sin() * radii[k])
+    };
+    let base = m.v.len() as u32;
+    let rings = radii.len();
+    for k in 0..rings {
+        for i in 0..n {
+            let p = pos(i, k);
+            // Normal from neighbouring grid points.
+            let t = pos(i + 1, k) - pos(i + n - 1, k);
+            let r = pos(i, (k + 1).min(rings - 1)) - pos(i, k.saturating_sub(1));
+            let nrm = t.cross(r).norm();
+            let hk = clamp(p.y / 190.0, 0.0, 1.0);
+            let far = clamp((radii[k] - 420.0) / 420.0, 0.0, 1.0);
+            let mix = |a: f32, b: f32, t: f32| a + (b - a) * t;
+            let tone = mix(1.0, 0.86, hk) * rng.range(0.97, 1.03);
+            let col = rgb((mix(84.0, 96.0, far) * tone) as u8, (mix(130.0, 122.0, far) * tone) as u8, (mix(82.0, 128.0, far) * tone) as u8);
+            m.vert(p, nrm, col, mt);
+        }
+    }
+    let nn = n as u32;
+    for k in 0..rings as u32 - 1 {
+        for i in 0..nn {
+            let j = (i + 1) % nn;
+            let (a, b, c, d) = (base + k * nn + i, base + k * nn + j, base + (k + 1) * nn + j, base + (k + 1) * nn + i);
+            m.i.extend_from_slice(&[a, b, c, a, c, d]);
+        }
+    }
 }
 
 pub fn build_world(c: &Course) -> Mesh {
@@ -484,8 +557,7 @@ pub fn build_world(c: &Course) -> Mesh {
     let mt_grass = mat(1.0, 0.0, 0.0, kind::GRASS);
 
     // Ground plane.
-    let g = 2400.0;
-    m.quad_n(v3(-g, GRASS_Y, g), v3(g, GRASS_Y, g), v3(g, GRASS_Y, -g), v3(-g, GRASS_Y, -g), V3::UP, rgb(104, 152, 78), mt_grass);
+    ground(&mut m, rgb(104, 152, 78), mt_grass);
 
     // Roads.
     for road in &c.roads {
@@ -493,7 +565,13 @@ pub fn build_world(c: &Course) -> Mesh {
         let r = road.offset(-road.hw);
         for i in 0..l.len() - 1 {
             let y = |p: V2| road_y(road, p);
-            m.quad_n(r[i].v3(y(r[i])), r[i + 1].v3(y(r[i + 1])), l[i + 1].v3(y(l[i + 1])), l[i].v3(y(l[i])), V3::UP, ASPHALT, mt_road);
+            let n = (r[i].dist(r[i + 1]).max(l[i].dist(l[i + 1])) / 12.0).ceil().max(1.0) as usize;
+            for k in 0..n {
+                let (t0, t1) = (k as f32 / n as f32, (k + 1) as f32 / n as f32);
+                let (r0, r1) = (r[i] + (r[i + 1] - r[i]) * t0, r[i] + (r[i + 1] - r[i]) * t1);
+                let (l0, l1) = (l[i] + (l[i + 1] - l[i]) * t0, l[i] + (l[i + 1] - l[i]) * t1);
+                m.quad_n(r0.v3(y(r0)), r1.v3(y(r1)), l1.v3(y(l1)), l0.v3(y(l0)), V3::UP, ASPHALT, mt_road);
+            }
         }
     }
     // Hill embankment.
@@ -557,7 +635,7 @@ pub fn build_world(c: &Course) -> Mesh {
             }
             _ => {
                 // corners(): +u+w, +u-w, -u-w, -u+w ; +w is left of +u (north when u = east).
-                m.quad_n(cs[2].v3(0.0), cs[1].v3(0.0), cs[0].v3(0.0), cs[3].v3(0.0), V3::UP, ASPHALT, mt_road);
+                flat_patch(&mut m, [cs[2], cs[1], cs[0], cs[3]], 0.0, 12.0, ASPHALT, mt_road);
             }
         }
         if r.curb != 0 {
