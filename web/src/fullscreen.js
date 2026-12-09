@@ -10,14 +10,17 @@ export async function enterFullscreen() {
   const el = document.documentElement;
   try {
     if (!isFullscreen()) {
-      if (el.requestFullscreen) await el.requestFullscreen({ navigationUI: 'hide' });
+      // Bounded: a browser that never settles the request must not hold up the game.
+      if (el.requestFullscreen) await Promise.race([el.requestFullscreen({ navigationUI: 'hide' }), new Promise((r) => setTimeout(r, 1500))]);
       else if (el.webkitRequestFullscreen) el.webkitRequestFullscreen();
     }
   } catch {
     // Refused (embedded frame, user setting): keep playing in the window.
   }
+  // Not awaited: the promise settles only once the screen has turned, which some Android phones
+  // never report (rotation lock, foldables), and the game must not wait for it.
   try {
-    if (screen.orientation && screen.orientation.lock) await screen.orientation.lock('landscape');
+    if (screen.orientation && screen.orientation.lock) screen.orientation.lock('landscape').catch(() => {});
   } catch {
     // Desktop browsers and iOS reject this.
   }

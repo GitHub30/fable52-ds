@@ -73,8 +73,10 @@ export class Renderer {
     this.calm = 0;
     this.retry = 4000;
     this.closing = false;
+    device.addEventListener?.('uncapturederror', (e) => console.warn('GPU error:', e.error?.message));
     device.lost.then((info) => {
       this.lost = true;
+      console.warn('GPU device lost:', info.reason, info.message);
       // "destroyed" is also what a browser reports when it takes the device away itself.
       if (!this.closing) opts.onLost?.(info);
     });
@@ -224,23 +226,28 @@ export class Renderer {
         multisample: { count: samples },
       });
     const set = async (format, samples) => {
-      const [opaque, two, blend, guide, skyP, mOpaque, mTwo, mBlend] = await Promise.all([
+      const [opaque, two, blend, guide, skyP] = await Promise.all([
         scenePipe(format, samples, 'back', false, true),
         scenePipe(format, samples, 'none', false, true),
         scenePipe(format, samples, 'none', true, false),
         scenePipe(format, samples, 'none', true, false),
         skyPipe(format, samples),
+      ]);
+      return { opaque, two, blend, guide, sky: skyP, model: { opaque: null, two: null, blend: null } };
+    };
+    const modelSet = async (format, samples) => {
+      const [opaque, two, blend] = await Promise.all([
         modelPipe(format, samples, 'back', false),
         modelPipe(format, samples, 'none', false),
         modelPipe(format, samples, 'none', true),
       ]);
-      return { opaque, two, blend, guide, sky: skyP, model: { opaque: mOpaque, two: mTwo, blend: mBlend } };
+      return { opaque, two, blend };
     };
     const shadowState = {
       primitive: { topology: 'triangle-list', cullMode: 'none' },
       depthStencil: { format: 'depth32float', depthWriteEnabled: true, depthCompare: 'less', depthBias: 2, depthBiasSlopeScale: 2.5 },
     };
-    const [main, mirror, shadowPipe, mShadow] = await Promise.all([
+    const [main, mirror, shadowPipe] = await Promise.all([
       set(this.viewFormat, this.samples),
       set('rgba8unorm-srgb', 1),
       device.createRenderPipelineAsync({
@@ -248,17 +255,33 @@ export class Renderer {
         vertex: { module: shadow, entryPoint: 'vs', buffers: [VERTEX_LAYOUT] },
         ...shadowState,
       }),
+    ]);
+    this.pipes = {
+      main,
+      mirror,
+      shadow: { opaque: shadowPipe, two: shadowPipe, model: { opaque: null, two: null, blend: null } },
+    };
+    // The detailed vehicles' shader is large and phone GPU drivers can take a long time over
+    // it: the game starts with the engine's own vehicle meshes and the models take their place
+    // once their pipelines exist. If they cannot be built, the simple meshes stay.
+    this.modelsReady = false;
+    Promise.all([
+      modelSet(this.viewFormat, this.samples),
+      modelSet('rgba8unorm-srgb', 1),
       device.createRenderPipelineAsync({
         layout: layoutShadow,
         vertex: { module: modelShadow, entryPoint: 'vs', buffers: [MODEL_VERTEX_LAYOUT] },
         ...shadowState,
       }),
-    ]);
-    this.pipes = {
-      main,
-      mirror,
-      shadow: { opaque: shadowPipe, two: shadowPipe, model: { opaque: mShadow, two: mShadow, blend: null } },
-    };
+    ])
+      .then(([mMain, mMirror, mShadow]) => {
+        if (this.lost) return;
+        this.pipes.main.model = mMain;
+        this.pipes.mirror.model = mMirror;
+        this.pipes.shadow.model = { opaque: mShadow, two: mShadow, blend: null };
+        this.modelsReady = true;
+      })
+      .catch(() => {});
     const mesh = engine.meta.mesh || { vehicles: 0, slots: 1 };
     this.vehBase = mesh.vehicles;
     this.vehSlots = mesh.slots;
@@ -357,7 +380,7 @@ export class Renderer {
       this.vehDist[vi] = Math.hypot(inst[k + 12] - globals[48], inst[k + 13] - globals[49], inst[k + 14] - globals[50]);
       this.vehOwn[vi] = draws[i + 3] & COCKPIT ? 1 : 0;
     }
-    if (this.frames++ % 20 === 0) this.models.plan(Math.round(hud[HUD.VEHICLE]), this.vehDist);
+    if (this.frames++ % 20 === 0 && this.modelsReady) this.models.plan(Math.round(hud[HUD.VEHICLE]), this.vehDist);
   }
 
   /** Level of detail for a vehicle in a view: 0 main, 1 mirror, 2 shadow. */
@@ -386,7 +409,7 @@ export class Renderer {
       if (!(flags & mask)) continue;
       const rel = draws[i] - this.vehBase;
       const vi = rel >= 0 ? Math.floor(rel / this.vehSlots) : -1;
-      const model = vi >= 0 && vi < this.vehCount ? this.models.get(vi) : null;
+      const model = this.modelsReady && vi >= 0 && vi < this.vehCount ? this.models.get(vi) : null;
       if (model) {
         // A detailed model takes the place of the procedural part; it sorts its own surfaces
         // into opaque and transparent ones.
