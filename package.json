@@ -1,0 +1,18 @@
+{
+  "name": "wakaba-drive",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "3D driving school simulator in the browser (Rust + WebAssembly + WebGPU)",
+  "license": "MIT",
+  "scripts": {
+    "build:engine": "cargo build --release --target wasm32-unknown-unknown --manifest-path engine/Cargo.toml",
+    "build:site": "node web/build.mjs",
+    "build": "npm run build:engine && npm run build:site",
+    "test": "cargo test --release --manifest-path engine/Cargo.toml",
+    "serve": "node web/serve.mjs"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2"
+  }
+}

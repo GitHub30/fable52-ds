@@ -61,6 +61,7 @@ function h(tag, attrs, ...kids) {
       if (k === 'class') el.className = v;
       else if (k === 'text') el.textContent = v;
       else if (k === 'on') for (const [ev, fn] of Object.entries(v)) el.addEventListener(ev, fn);
+      else if (k === 'style') el.style.cssText = v;
       else if (k === 'icon') el.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true">${ICONS[v]}</svg>`;
       else el.setAttribute(k, v === true ? '' : v);
     }
