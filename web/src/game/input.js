@@ -86,6 +86,9 @@ export class Input {
   }
 
   onKey(e, down) {
+    // A release always counts, whatever is held with it: otherwise letting go of a key while
+    // Ctrl, Alt or Cmd is down would leave the car accelerating.
+    if (!down) this.keys.delete(e.code);
     if (e.altKey || e.ctrlKey || e.metaKey) return;
     // Esc always reaches the host: it also closes the pause menu and dialogs.
     if (e.code === 'Escape') {
@@ -282,7 +285,7 @@ export class Input {
     const b = (e.beta * Math.PI) / 180;
     const g = (e.gamma * Math.PI) / 180;
     // Direction of gravity in device axes (x right, y towards the top edge).
-    const gx = -Math.cos(b) * Math.sin(g);
+    const gx = Math.cos(b) * Math.sin(g);
     const gy = -Math.sin(b);
     const so = screen.orientation;
     const angle = ((so ? so.angle : Number(window.orientation) || 0) + (this.host.isForced() ? 90 : 0)) % 360;
@@ -315,7 +318,7 @@ export class Input {
 
   // --- Gamepad --------------------------------------------------------------------------
 
-  pollPad(out) {
+  pollPad(out, dt) {
     const pads = navigator.getGamepads ? navigator.getGamepads() : [];
     let pad = null;
     for (const p of pads) {
@@ -333,8 +336,9 @@ export class Input {
     out.brake = Math.max(out.brake, b(6));
     out.walkS += dz(pad.axes[0] || 0);
     out.walkF += -dz(pad.axes[1] || 0);
-    out.lookDx += dz(pad.axes[2] || 0) * 14;
-    out.lookDy += dz(pad.axes[3] || 0) * 10;
+    // Pixels of look per second, so the camera turns at the same rate at any frame rate.
+    out.lookDx += dz(pad.axes[2] || 0) * 840 * dt;
+    out.lookDy += dz(pad.axes[3] || 0) * 600 * dt;
     const map = [
       [2, 'ENGINE', 0],
       [0, 'PBRAKE', 0],
@@ -395,7 +399,7 @@ export class Input {
     };
     this.lookDx = 0;
     this.lookDy = 0;
-    this.pollPad(out);
+    this.pollPad(out, dt);
     out.walkF = clamp(out.walkF, -1, 1);
     out.walkS = clamp(out.walkS, -1, 1);
     return out;

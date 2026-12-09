@@ -479,7 +479,13 @@ impl Game {
                 self.head = (0.0, 0.0);
             }
             cmd::EXIT => self.toggle_foot(),
-            cmd::RESET => self.reset(),
+            // Only free driving has a "put me back" key; in a lesson it would restart the test
+            // without a word, and the pause menu already offers that on purpose.
+            cmd::RESET => {
+                if self.mode == MODE_FREE {
+                    self.reset();
+                }
+            }
             _ => {
                 if self.on_foot || self.mode == MODE_MENU || self.mode == MODE_RESULT || self.demo {
                     return;

@@ -56,11 +56,17 @@ export class Renderer {
     this.scale = 1;
     this.lost = false;
     this.frameMs = 16;
+    this.quick = 16;
+    this.pace = 0;
+    this.from = null;
+    this.raised = false;
     this.calm = 0;
     this.retry = 4000;
+    this.closing = false;
     device.lost.then((info) => {
       this.lost = true;
-      if (info.reason !== 'destroyed') opts.onLost?.(info);
+      // "destroyed" is also what a browser reports when it takes the device away itself.
+      if (!this.closing) opts.onLost?.(info);
     });
   }
 
@@ -251,21 +257,39 @@ export class Renderer {
    * Dynamic resolution. Frames are measured by the display's frame interval, so "fast"
    * can only mean "holding the refresh rate": after a calm period one step is tried again,
    * and the wait doubles every time that step has to be taken back.
+   *
+   * A slow pace is not always the picture's size: a 30 Hz display, a power-saving frame cap
+   * or a busy CPU look the same from here. So a descent that reaches the floor without
+   * buying anything is undone, and that pace is accepted as normal from then on.
    */
   adapt(ms) {
+    this.quick += (ms - this.quick) * 0.2;
     this.frameMs += (ms - this.frameMs) * 0.05;
     this.calm += ms;
-    if (this.frameMs > 24 && this.scale > 0.55) {
-      this.scale = Math.max(0.55, this.scale - 0.1);
-      this.retry = Math.min(60000, this.retry * 2);
-      this.frameMs = 17;
+    if (this.frameMs < this.pace) this.pace = this.frameMs;
+    const slow = Math.max(24, this.pace * 1.35);
+    const fast = Math.max(19, this.pace * 1.12);
+    const set = (scale) => {
+      this.scale = scale;
+      this.frameMs = Math.max(17, this.pace);
       this.calm = 0;
       this.resize();
-    } else if (this.frameMs < 19 && this.scale < 1 && this.calm > this.retry) {
-      this.scale = Math.min(1, this.scale + 0.05);
-      this.frameMs = 17;
-      this.calm = 0;
-      this.resize();
+    };
+    if (this.frameMs > slow && this.scale > 0.55) {
+      this.from ??= { scale: this.scale, ms: this.quick };
+      if (this.raised) this.retry = Math.min(60000, this.retry * 2);
+      this.raised = false;
+      set(Math.max(0.55, this.scale - 0.1));
+    } else if (this.from && this.calm > 2000) {
+      const { scale, ms: before } = this.from;
+      this.from = null;
+      if (this.quick > before * 0.88) {
+        this.pace = this.quick;
+        set(scale);
+      }
+    } else if (!this.from && this.frameMs < fast && this.scale < 1 && this.calm > this.retry) {
+      this.raised = true;
+      set(Math.min(1, this.scale + 0.05));
     }
   }
 
@@ -380,6 +404,7 @@ export class Renderer {
   }
 
   destroy() {
+    this.closing = true;
     this.lost = true;
     for (const t of [this.shadowTex, this.mirrorTex, this.mirrorDepth, this.dummyTex, this.atlasTex, this.depthTex, this.msaaTex]) t?.destroy();
     for (const b of [this.vbuf, this.ibuf, this.ubuf, this.instBuf]) b?.destroy();

@@ -1,7 +1,7 @@
 // Landing page copy (English)
 export default {
   htmlLang: 'en',
-  ogLocale: 'en_US',
+  ogLocale: 'en_GB',
   native: 'English',
   name: 'Wakaba Drive',
   title: 'Wakaba Drive — Free 3D Driving School Simulator in Your Browser',
@@ -16,6 +16,7 @@ export default {
     lead: 'From starting the engine to S-curves, crank turns, hill starts and parallel parking. Drive or walk around the school grounds and practise as often as you like.',
     start: 'Start a lesson',
     note: 'Opens full screen in landscape (needs a WebGPU browser)',
+    noscript: 'JavaScript is required to run the simulator.',
     install: 'Install as an app',
     badges: ['10 lessons', '5 vehicles', 'Driver & third-person views', 'Tilt steering'],
     alt: 'A red hybrid hatchback driving through the S-curve of a driving school course lined with red and white poles',
@@ -43,7 +44,7 @@ export default {
   },
   lessons: {
     title: 'Lessons (10 exercises)',
-    lead: 'From the basic routine to the final test course. Each exercise starts at 100 points and deducts for mistakes; 70 or more is a pass.',
+    lead: 'From the basic routine to the final test course. Each exercise starts at 100 points and deducts for mistakes; 70 or more is a pass. A collision, running a red light, leaving the course or rolling over ends the test at once.',
     note: 'Hill start, level crossing, reversing into a bay and parallel parking are for cars only (hybrid hatchback and kei car).',
     free: 'Free drive & explore',
     freeDesc: 'Drive anywhere without scoring, or get out and walk around the school.',
@@ -98,7 +99,7 @@ export default {
       ['What is Wakaba Drive?', 'Wakaba Drive is a free 3D driving school simulator that runs in the browser. It recreates the closed course of a Japanese driving school and lets you practise 10 exercises, from starting the engine to the S-curve, the crank and a final test route.'],
       ['Is it free? Do I need to install anything or sign up?', 'It is free, with nothing to install and no account required. Open the page and press “Start a lesson”. If you add it to your home screen it launches full screen as an app and works offline.'],
       ['Which exercises can I practise?', 'Starting the engine and moving off, the outer loop, S-curve, crank, hill start, level crossing, traffic lights and turns, reversing into a bay, parallel parking and a final test course: 10 in total, plus an unscored free drive.'],
-      ['Does it work on a phone?', 'Yes. On a phone with WebGPU you steer by tilting the device, or switch to a touch steering wheel or left/right buttons. The game switches to landscape full screen automatically when you start.'],
+      ['Does it work on a phone?', 'Yes. On a phone with WebGPU you steer by tilting the device, or switch to a touch steering wheel or left/right buttons. The game switches to landscape full screen automatically when you start (on iPhone, add it to the Home Screen and open it from there for a full-screen view).'],
       ['Which vehicles can I drive?', 'Five: a hybrid hatchback, a kei car, a medium truck, a heavy truck and a coach bus. Each has its own size and turning radius, and you can change the paint colour.'],
       ['What is Google sign-in used for?', 'Signing in keeps lesson progress and best scores separate for each account. The data stays on your device and is never sent to a server. Everything works without signing in.'],
       ['Will it help me get a real driving licence?', 'It helps you picture the procedures and get a feel for vehicle size, but it does not replace real lessons or theory study. Traffic rules follow Japan’s left-hand traffic. On real roads always follow your instructor and the law.'],

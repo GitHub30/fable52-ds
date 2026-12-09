@@ -22,16 +22,17 @@ function star(cx, cy, r, rot = -90) {
   return `<polygon points="${pts.join(' ')}"/>`;
 }
 
-function flagUS() {
-  const stripe = 20 / 13;
-  let lines = '';
-  for (let i = 1; i < 13; i += 2) lines += `M0 ${(stripe * (i + 0.5)).toFixed(2)}h30`;
-  let dots = '';
-  for (let row = 0; row < 9; row++) {
-    const n = row % 2 ? 5 : 6;
-    for (let k = 0; k < n; k++) dots += `<circle cx="${(1 + (row % 2) + k * 2).toFixed(2)}" cy="${(1.08 + row * 1.077).toFixed(2)}" r=".42"/>`;
-  }
-  return `<rect width="30" height="20" fill="#b22234"/><path d="${lines}" stroke="#fff" stroke-width="${stripe.toFixed(3)}"/><rect width="12" height="${(stripe * 7).toFixed(2)}" fill="#3c3b6e"/><g fill="#fff">${dots}</g>`;
+// The site's English is British (kerb, level crossing, licence), as befits driving on the left.
+function flagGB() {
+  const saltire = 'M0 0 30 20M30 0 0 20';
+  return (
+    `<clipPath id="f-gb-q"><path d="M15 10h15v10zv10h-15zh-15v-10zv-10h15z"/></clipPath>` +
+    `<rect width="30" height="20" fill="#012169"/>` +
+    `<path d="${saltire}" stroke="#fff" stroke-width="4"/>` +
+    `<path d="${saltire}" clip-path="url(#f-gb-q)" stroke="#c8102e" stroke-width="2.670"/>` +
+    `<path d="M15 0v20M0 10h30" stroke="#fff" stroke-width="6.670"/>` +
+    `<path d="M15 0v20M0 10h30" stroke="#c8102e" stroke-width="4"/>`
+  );
 }
 
 function flagCN() {
@@ -69,7 +70,7 @@ function flagKR() {
 
 const FLAGS = {
   ja: `<rect width="30" height="20" fill="#fff"/><circle cx="15" cy="10" r="6" fill="#bc002d"/>`,
-  en: flagUS(),
+  en: flagGB(),
   zh: flagCN(),
   ko: flagKR(),
   vi: `<rect width="30" height="20" fill="#da251d"/><g fill="#ff0">${star(15, 10, 6)}</g>`,
@@ -121,10 +122,11 @@ export const MARK =
  * @param {object} o.assets     { app, preload: string[], css, themeJs, csp }
  */
 export function renderPage(o) {
-  const { lang, c, g, langs, all, meta, root, abs, siteUrl, assets } = o;
+  const { lang, c, g, langs, all, meta, root, abs, siteUrl, assets, repoUrl, published, modified } = o;
   const href = (l) => (l === lang ? './' : `${root}${l === langs[0] ? '' : `${l}/`}` || './');
   const img = (p) => `${root}img/${p}`;
-  const fmt = (n, d) => n.toFixed(d);
+  // Figures the way the page's language writes them (Vietnamese: 4,46 m and 1.400 kg).
+  const fmt = (n, d) => n.toLocaleString(c.htmlLang, { minimumFractionDigits: d, maximumFractionDigits: d });
   const firstLesson = meta.lessons[0];
   const steps = firstLesson.car.map((k) => g[`step.${k}`]);
 
@@ -138,16 +140,45 @@ export function renderPage(o) {
         name: all[langs[0]].name,
         alternateName: 'Wakaba Drive',
         inLanguage: langs.map((l) => all[l].htmlLang),
+        publisher: { '@id': `${siteUrl}#publisher` },
       },
       {
+        '@type': 'Organization',
+        '@id': `${siteUrl}#publisher`,
+        name: 'Wakaba Drive',
+        url: siteUrl,
+        logo: `${siteUrl}icons/icon-512.png`,
+        sameAs: [repoUrl],
+      },
+      {
+        '@type': 'WebPage',
+        '@id': `${abs(lang)}#webpage`,
+        url: abs(lang),
+        name: c.title,
+        description: c.description,
+        inLanguage: c.htmlLang,
+        isPartOf: { '@id': `${siteUrl}#website` },
+        about: { '@id': `${siteUrl}#app` },
+        mainEntity: { '@id': `${siteUrl}#app` },
+        primaryImageOfPage: `${siteUrl}img/og.jpg`,
+        datePublished: published,
+        dateModified: modified,
+      },
+      {
+        // One game, described on each page in that page's language.
         '@type': ['VideoGame', 'WebApplication'],
-        '@id': `${abs(lang)}#app`,
+        '@id': `${siteUrl}#app`,
         name: c.name,
         alternateName: lang === langs[0] ? 'Wakaba Drive' : all[langs[0]].name,
         url: abs(lang),
         description: c.description,
-        inLanguage: c.htmlLang,
+        inLanguage: langs.map((l) => all[l].htmlLang),
         image: `${siteUrl}img/og.jpg`,
+        author: { '@id': `${siteUrl}#publisher` },
+        publisher: { '@id': `${siteUrl}#publisher` },
+        sameAs: [repoUrl],
+        datePublished: published,
+        dateModified: modified,
         screenshot: ['hero-1280.webp', 'shot-cockpit-1280.webp', 'shot-truck-1280.webp'].map((f) => `${siteUrl}img/${f}`),
         applicationCategory: 'GameApplication',
         applicationSubCategory: 'Driving simulator',
@@ -155,9 +186,9 @@ export function renderPage(o) {
         gamePlatform: 'Web browser',
         operatingSystem: 'Any',
         browserRequirements: 'Requires WebGPU and WebAssembly',
-        playMode: 'SinglePlayer',
+        playMode: 'https://schema.org/SinglePlayer',
         isAccessibleForFree: true,
-        offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD', availability: 'https://schema.org/InStock' },
+        offers: { '@type': 'Offer', price: '0', priceCurrency: 'JPY', availability: 'https://schema.org/InStock' },
         featureList: c.features.items.map((f) => f[1]),
         isPartOf: { '@id': `${siteUrl}#website` },
       },
@@ -166,12 +197,14 @@ export function renderPage(o) {
         '@id': `${abs(lang)}#howto`,
         name: c.howto.title,
         inLanguage: c.htmlLang,
+        isPartOf: { '@id': `${abs(lang)}#webpage` },
         step: steps.map((s, i) => ({ '@type': 'HowToStep', position: i + 1, text: s })),
       },
       {
         '@type': 'FAQPage',
         '@id': `${abs(lang)}#faq`,
         inLanguage: c.htmlLang,
+        isPartOf: { '@id': `${abs(lang)}#webpage` },
         mainEntity: c.faq.items.map(([q, a]) => ({ '@type': 'Question', name: q, acceptedAnswer: { '@type': 'Answer', text: a } })),
       },
     ],
@@ -191,6 +224,8 @@ export function renderPage(o) {
 <link rel="canonical" href="${abs(lang)}">
 ${langs.map((l) => `<link rel="alternate" hreflang="${all[l].htmlLang}" href="${abs(l)}">`).join('\n')}
 <link rel="alternate" hreflang="x-default" href="${abs(langs[0])}">
+<link rel="alternate" type="text/markdown" href="${siteUrl}llms.txt" title="llms.txt">
+<link rel="sitemap" type="application/xml" href="${siteUrl}sitemap.xml">
 <meta name="robots" content="index,follow,max-image-preview:large,max-snippet:-1">
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <meta name="color-scheme" content="light dark">
@@ -271,8 +306,8 @@ ${startBtn()}
 <button type="button" class="btn btn-ghost" id="install">${icon('install')}<span>${esc(c.hero.install)}</span></button>
 </div>
 <p class="note">${esc(c.hero.note)}</p>
-<p class="alert" id="alert" role="alert" hidden></p>
-<noscript><p class="alert">JavaScript is required to run the simulator.</p></noscript>
+<p class="alert" id="alert" role="alert" tabindex="-1" hidden></p>
+<noscript><p class="alert">${esc(c.hero.noscript)}</p></noscript>
 <ul class="badges">
 ${c.hero.badges.map((b) => `<li>${esc(b)}</li>`).join('\n')}
 </ul>
@@ -342,7 +377,7 @@ ${steps.map((s) => `<li>${esc(s)}</li>`).join('\n')}
 ${meta.vehicles
   .map(
     (v) => `<li class="card veh"><img src="${img(`veh-${v.key}.webp`)}" width="480" height="270" alt="" loading="lazy" decoding="async"><h3>${esc(g[`veh.${v.key}`])}</h3><p>${esc(g[`veh.${v.key}.desc`])}</p>
-<dl><div><dt>${esc(g['spec.len'])}</dt><dd>${fmt(v.len, 2)} m</dd></div><div><dt>${esc(g['spec.width'])}</dt><dd>${fmt(v.width, 2)} m</dd></div><div><dt>${esc(g['spec.turn'])}</dt><dd>${fmt(v.turn, 1)} m</dd></div><div><dt>${esc(g['spec.mass'])}</dt><dd>${v.mass.toLocaleString('en-US')} kg</dd></div></dl></li>`,
+<dl><div><dt>${esc(g['spec.len'])}</dt><dd>${fmt(v.len, 2)} m</dd></div><div><dt>${esc(g['spec.width'])}</dt><dd>${fmt(v.width, 2)} m</dd></div><div><dt>${esc(g['spec.turn'])}</dt><dd>${fmt(v.turn, 1)} m</dd></div><div><dt>${esc(g['spec.mass'])}</dt><dd>${fmt(v.mass, 0)} kg</dd></div></dl></li>`,
   )
   .join('\n')}
 </ul>
@@ -397,7 +432,7 @@ ${startBtn()}
 <p>${esc(c.footer.disclaimer)}</p>
 <h2>${esc(c.footer.privacyTitle)}</h2>
 <p>${esc(c.footer.privacy)}</p>
-<p class="foot-links"><a href="https://github.com/GitHub30/fable52-ds" rel="noopener">${esc(c.footer.source)}</a><a href="#main">${esc(c.footer.top)}</a></p>
+<p class="foot-links"><a href="${repoUrl}" rel="noopener">${esc(c.footer.source)}</a><a href="${root}llms.txt" type="text/markdown">llms.txt</a><a href="${root}llms-full.txt" type="text/markdown">llms-full.txt</a><a href="#main">${esc(c.footer.top)}</a></p>
 </div>
 </footer>`;
 

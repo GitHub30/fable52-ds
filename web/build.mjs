@@ -8,6 +8,7 @@
 // The Rust engine must have been built first (npm run build:engine).
 
 import { build, transform } from 'esbuild';
+import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import fs from 'node:fs/promises';
 import path from 'node:path';
@@ -24,6 +25,15 @@ const BASE_PATH = new URL(SITE_URL).pathname;
 const GOOGLE_CLIENT_ID = '628607829305-vaq4a7km6nbpht6jgoll3h6m8t5uhe21.apps.googleusercontent.com';
 const REPO_URL = 'https://github.com/GitHub30/fable52-ds';
 const LANGS = ['ja', 'en', 'zh', 'ko', 'vi']; // the first one lives at the site root
+const PUBLISHED = '2026-12-09';
+// "Last changed" is the day of the last commit, not of the build: a rebuild changes nothing.
+const MODIFIED = (() => {
+  try {
+    return execFileSync('git', ['log', '-1', '--format=%cs'], { cwd: here, encoding: 'utf8' }).trim() || PUBLISHED;
+  } catch {
+    return new Date().toISOString().slice(0, 10);
+  }
+})();
 
 // Font stacks. The system font comes first; the named CJK families after it let the browser
 // find the glyphs directly instead of asking the system for a fallback character by
@@ -157,6 +167,9 @@ for (const l of LANGS) {
     meta,
     root,
     abs,
+    repoUrl: REPO_URL,
+    published: PUBLISHED,
+    modified: MODIFIED,
     siteUrl: SITE_URL,
     assets: { app: appOut.file, preload, css, themeJs, csp: cspFor(css) },
   });
@@ -199,11 +212,12 @@ for (const l of LANGS) {
 await fs.cp(path.join(here, 'static'), dist, { recursive: true });
 await write('.nojekyll', '');
 
-const today = new Date().toISOString().slice(0, 10);
 
 await write(
   'robots.txt',
   `# ${copy.en.name}: every crawler is welcome, including AI assistants and answer engines.
+# Crawlers read robots.txt at the root of a host only, so this copy takes effect when the site
+# has a host of its own. Every page also links the sitemap and llms.txt itself.
 User-agent: *
 Allow: /
 
@@ -232,7 +246,7 @@ await write(
 ${LANGS.map(
   (l) => `  <url>
     <loc>${abs(l)}</loc>
-    <lastmod>${today}</lastmod>
+    <lastmod>${MODIFIED}</lastmod>
 ${LANGS.map((k) => `    <xhtml:link rel="alternate" hreflang="${copy[k].htmlLang}" href="${abs(k)}"/>`).join('\n')}
     <xhtml:link rel="alternate" hreflang="x-default" href="${abs(LANGS[0])}"/>
     <image:image><image:loc>${SITE_URL}img/hero-1280.webp</image:loc></image:image>
@@ -246,10 +260,12 @@ ${LANGS.map((k) => `    <xhtml:link rel="alternate" hreflang="${copy[k].htmlLang
 const en = copy.en;
 const ge = strings.en;
 const lessonLines = (c, g) => meta.lessons.map((l, i) => `${i + 1}. ${g[`lesson.${l.key}`]}: ${g[`lesson.${l.key}.desc`]}${l.large ? '' : ` (${g['menu.cars_only']})`}`).join('\n');
-const vehicleLines = (g) =>
-  meta.vehicles
-    .map((v) => `- ${g[`veh.${v.key}`]}: ${g[`veh.${v.key}.desc`]} ${g['spec.len']} ${v.len.toFixed(2)} m, ${g['spec.width']} ${v.width.toFixed(2)} m, ${g['spec.turn']} ${v.turn.toFixed(1)} m, ${g['spec.mass']} ${v.mass} kg.`)
+const vehicleLines = (g, locale = 'en') => {
+  const num = (n, d) => n.toLocaleString(locale, { minimumFractionDigits: d, maximumFractionDigits: d });
+  return meta.vehicles
+    .map((v) => `- ${g[`veh.${v.key}`]}: ${g[`veh.${v.key}.desc`]} ${g['spec.len']} ${num(v.len, 2)} m, ${g['spec.width']} ${num(v.width, 2)} m, ${g['spec.turn']} ${num(v.turn, 1)} m, ${g['spec.mass']} ${num(v.mass, 0)} kg.`)
     .join('\n');
+};
 
 await write(
   'llms.txt',
@@ -319,7 +335,7 @@ ${first.car.map((k, i) => `${i + 1}. ${g[`step.${k}`]}`).join('\n')}
 
 ${c.vehicles.lead}
 
-${vehicleLines(g)}
+${vehicleLines(g, c.htmlLang)}
 
 ## ${c.controls.title}
 
@@ -340,6 +356,9 @@ ${c.footer.privacyTitle}: ${c.footer.privacy}
 };
 await write('llms-full.txt', LANGS.map(fullText).join('\n---\n\n'));
 
+const NOT_FOUND_CSS =
+  ':root{color-scheme:light dark}body{max-width:34rem;margin:12vh auto;padding:0 1.25rem;font:16px/1.7 system-ui,sans-serif}h1{display:flex;align-items:center;gap:.6rem;font-size:1.5rem}h1 svg{width:36px;height:36px}ul{padding-left:1.2rem}li{margin:.45rem 0}a{color:inherit}';
+
 await write(
   '404.html',
   `<!doctype html>
@@ -347,14 +366,16 @@ await write(
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self'; style-src ${cspHash(NOT_FOUND_CSS)}; base-uri 'none'; form-action 'none'">
 <meta name="robots" content="noindex">
+<meta name="color-scheme" content="light dark">
 <title>Page not found — ${en.name}</title>
 <link rel="icon" href="${BASE_PATH}icons/icon.svg" type="image/svg+xml">
+<style>${NOT_FOUND_CSS}</style>
 </head>
 <body>
 <h1>${MARK.replace(' class="mark"', '')} Page not found</h1>
-<p>ページが見つかりません。</p>
+<p lang="ja">ページが見つかりません。</p>
 <ul>
 ${LANGS.map((l) => `<li><a href="${BASE_PATH}${pagePath(l)}" lang="${copy[l].htmlLang}">${copy[l].name} (${copy[l].native})</a></li>`).join('\n')}
 </ul>
@@ -367,7 +388,7 @@ ${LANGS.map((l) => `<li><a href="${BASE_PATH}${pagePath(l)}" lang="${copy[l].htm
 
 const files = await listFiles(dist);
 const offline = files.filter(
-  (f) => f.endsWith('index.html') || f.endsWith('.webmanifest') || f.startsWith('assets/') || /^icons\/(icon\.svg|icon-192\.png|favicon-48\.png)$/.test(f) || f === 'img/hero-640.webp' || f === '404.html',
+  (f) => f.endsWith('index.html') || f.endsWith('.webmanifest') || f.startsWith('assets/') || /^icons\/(icon\.svg|icon-192\.png|favicon-48\.png)$/.test(f) || /^img\/(.*-640|veh-.*)\.webp$/.test(f) || f === '404.html',
 );
 const precache = offline.map((f) => f.replace(/(^|\/)index\.html$/, '$1') || './');
 let version = createHash('sha256');

@@ -112,22 +112,44 @@ export class UI {
   button(id, icon, label, onPress, opts = {}) {
     const b = h('button', { type: 'button', class: `wd-btn ${opts.class || ''}`, 'aria-label': label, title: label, icon });
     if (opts.key) b.append(h('kbd', { text: opts.key, 'aria-hidden': 'true' }));
-    // Act on press, not release: these are driving controls.
-    b.addEventListener('pointerdown', (e) => {
-      if (e.button !== 0) return;
-      e.preventDefault();
-      onPress();
-    });
-    b.addEventListener('keydown', (e) => {
-      if (e.key === 'Enter' || e.key === ' ') {
-        // Keep Space from also reaching the brake.
-        e.preventDefault();
-        e.stopPropagation();
-        if (!e.repeat) onPress();
-      }
-    });
+    if (opts.toggle) b.setAttribute('aria-pressed', 'false');
+    this.press(b, onPress);
     if (id) this.ctl[id] = b;
     return b;
+  }
+
+  /**
+   * Driving controls act on press, not release. A bare click still counts: that is all a
+   * screen reader, voice control or a switch sends.
+   */
+  press(el, fn) {
+    let handled = -1e9;
+    const mark = () => (handled = performance.now());
+    el.addEventListener('pointerdown', (e) => {
+      if (e.button !== 0) return;
+      e.preventDefault();
+      mark();
+      fn();
+    });
+    el.addEventListener('pointerup', mark);
+    el.addEventListener('pointercancel', mark);
+    el.addEventListener('keydown', (e) => {
+      if (e.key !== 'Enter' && e.key !== ' ') return;
+      // Keep Space from also reaching the brake.
+      e.preventDefault();
+      e.stopPropagation();
+      mark();
+      if (!e.repeat) fn();
+    });
+    el.addEventListener('keyup', (e) => {
+      if (e.key !== 'Enter' && e.key !== ' ') return;
+      e.preventDefault();
+      mark();
+    });
+    el.addEventListener('click', () => {
+      // Not the click that closes a press or key stroke already acted on.
+      if (performance.now() - handled > 700) fn();
+    });
   }
 
   buildHud() {
@@ -138,9 +160,9 @@ export class UI {
     this.stepNo = h('span', { class: 'wd-step-no' });
     this.stepName = h('span', { class: 'wd-step-name' });
     this.stepDist = h('span', { class: 'wd-step-dist' });
-    this.stepText = h('p', { class: 'wd-step-text' });
+    this.stepText = h('p', { class: 'wd-step-text', 'aria-live': 'polite', 'aria-atomic': 'true' });
     this.stepBar = h('i');
-    const step = h('div', { class: 'wd-glass wd-step wd-lesson-only', 'aria-live': 'polite' }, h('div', { class: 'wd-step-head' }, this.stepNo, this.stepName, this.stepDist), this.stepText, h('div', { class: 'wd-step-bar' }, this.stepBar));
+    const step = h('div', { class: 'wd-glass wd-step wd-lesson-only' }, h('div', { class: 'wd-step-head' }, this.stepNo, this.stepName, this.stepDist), this.stepText, h('div', { class: 'wd-step-bar' }, this.stepBar));
     const freeBadge = h('div', { class: 'wd-glass wd-badge is-plain wd-free-only' }, h('span', { class: 'wd-free-label', text: t('hud.free') }));
     this.freeLabel = freeBadge.firstChild;
 
@@ -174,23 +196,23 @@ export class UI {
     this.input.bindSteerButton(br, 1);
     this.steerBtns = h('div', { class: 'wd-steer-btns' }, bl, br);
     this.tiltDot = h('i');
-    this.tilt = h('button', { type: 'button', class: 'wd-glass wd-tilt', title: t('set.calibrate'), on: { click: () => host.calibrate() } }, h('span', { text: t('set.steer.tilt') }), h('div', { class: 'wd-tilt-bar' }, this.tiltDot));
+    this.tilt = h('button', { type: 'button', class: 'wd-glass wd-tilt', title: t('set.calibrate'), 'aria-label': `${t('set.steer.tilt')}: ${t('set.calibrate')}`, on: { click: () => host.calibrate() } }, h('span', { text: t('set.steer.tilt') }), h('div', { class: 'wd-tilt-bar' }, this.tiltDot));
     const left = h(
       'div',
       { class: 'wd-side wd-drive-only' },
-      this.button('sigL', 'left', t('ctl.signal_l'), cmd(CMD.SIGNAL, 1), { key: 'Z', class: 'wd-sig' }),
+      this.button('sigL', 'left', t('ctl.signal_l'), cmd(CMD.SIGNAL, 1), { key: 'Z', class: 'wd-sig', toggle: true }),
       h('div', { class: 'wd-touch-only' }, this.wheel, this.steerBtns, this.tilt),
     );
 
     const switches = h(
       'div',
       { class: 'wd-switches' },
-      this.button('hazard', 'hazard', t('ctl.hazard'), cmd(CMD.HAZARD), { key: 'H', class: 'is-red' }),
-      this.button('lights', 'lights', t('ctl.lights'), cmd(CMD.LIGHTS), { key: 'L' }),
+      this.button('hazard', 'hazard', t('ctl.hazard'), cmd(CMD.HAZARD), { key: 'H', class: 'is-red', toggle: true }),
+      this.button('lights', 'lights', t('ctl.lights'), cmd(CMD.LIGHTS), { key: 'L', toggle: true }),
       this.button('horn', 'horn', t('ctl.horn'), cmd(CMD.HORN), { key: 'K' }),
-      this.button('belt', 'belt', t('ctl.belt'), cmd(CMD.BELT), { key: 'B' }),
-      this.button('pbrake', 'pbrake', t('ctl.pbrake'), cmd(CMD.PBRAKE), { key: 'P', class: 'is-red' }),
-      this.button('engine', 'engine', t('ctl.engine'), cmd(CMD.ENGINE), { key: 'E' }),
+      this.button('belt', 'belt', t('ctl.belt'), cmd(CMD.BELT), { key: 'B', toggle: true }),
+      this.button('pbrake', 'pbrake', t('ctl.pbrake'), cmd(CMD.PBRAKE), { key: 'P', class: 'is-red', toggle: true }),
+      this.button('engine', 'engine', t('ctl.engine'), cmd(CMD.ENGINE), { key: 'E', toggle: true }),
     );
     this.speedNum = h('b', { text: '0' });
     this.rpmBar = h('i');
@@ -198,18 +220,7 @@ export class UI {
     const gear = h('div', { class: 'wd-gear', role: 'group', 'aria-label': t('ctl.gear') });
     this.gears = ['P', 'R', 'N', 'D'].map((g, i) => {
       const b = h('button', { type: 'button', 'data-g': String(i), 'aria-label': `${t('ctl.gear')} ${g}`, 'aria-pressed': 'false' }, g, h('kbd', { text: String(i + 1), 'aria-hidden': 'true' }));
-      b.addEventListener('pointerdown', (e) => {
-        if (e.button !== 0) return;
-        e.preventDefault();
-        host.command(CMD.GEAR, i);
-      });
-      b.addEventListener('keydown', (e) => {
-        if (e.key === 'Enter' || e.key === ' ') {
-          e.preventDefault();
-          e.stopPropagation();
-          if (!e.repeat) host.command(CMD.GEAR, i);
-        }
-      });
+      this.press(b, () => host.command(CMD.GEAR, i));
       this.ctl[`gear${i}`] = b;
       gear.append(b);
       return b;
@@ -229,7 +240,7 @@ export class UI {
       'div',
       { class: 'wd-side is-right wd-drive-only' },
       this.exitBtn,
-      this.button('sigR', 'right', t('ctl.signal_r'), cmd(CMD.SIGNAL, -1), { key: 'X', class: 'wd-sig' }),
+      this.button('sigR', 'right', t('ctl.signal_r'), cmd(CMD.SIGNAL, -1), { key: 'X', class: 'wd-sig', toggle: true }),
       h('div', { class: 'wd-pedals wd-touch-only' }, brake, accel),
     );
     const bottom = h('div', { class: 'wd-bottom wd-drive-only' }, left, dash, right);
@@ -371,15 +382,26 @@ export class UI {
     const lesson = mode === MODE.LESSON || mode === MODE.RESULT;
     const view = mode === MODE.MENU ? 'menu' : onFoot ? 'foot' : mode === MODE.RESULT ? 'result' : 'drive';
     this.set('view', view, (v) => (this.root.dataset.mode = v));
+    if (this.focusWant === view && !this.modal) {
+      this.focusWant = null;
+      this.startBtn.focus({ preventScroll: true });
+    }
     this.set('lesson', lesson ? '1' : '0', (v) => (this.root.dataset.lesson = v));
     if (mode === MODE.MENU) return;
 
-    const on = (id, flag) => this.set(`on:${id}`, flag, (v) => this.ctl[id].classList.toggle('is-on', v));
+    const pressed = (id, v) => this.ctl[id].setAttribute('aria-pressed', String(v));
+    const on = (id, flag) =>
+      this.set(`on:${id}`, flag, (v) => {
+        this.ctl[id].classList.toggle('is-on', v);
+        if (this.ctl[id].hasAttribute('aria-pressed')) pressed(id, v);
+      });
     const blink = hud[HUD.BLINK] > 0.5;
     const sig = hud[HUD.SIGNAL];
     const hazard = hud[HUD.HAZARD] > 0.5;
     this.set('sigL', (sig > 0 || hazard) && blink, (v) => this.ctl.sigL.classList.toggle('is-blink', v));
     this.set('sigR', (sig < 0 || hazard) && blink, (v) => this.ctl.sigR.classList.toggle('is-blink', v));
+    this.set('sigLon', sig > 0, (v) => pressed('sigL', v));
+    this.set('sigRon', sig < 0, (v) => pressed('sigR', v));
     on('hazard', hazard);
     on('lights', hud[HUD.LIGHTS] > 0.5);
     on('belt', hud[HUD.BELT] > 0.5);
@@ -411,6 +433,7 @@ export class UI {
     const wv = this.input.wheelVisual;
     const ang = wv === null ? hud[HUD.STEER] * -1 * WHEEL_LOCK : wv * WHEEL_LOCK;
     this.set('wheel', Math.round(ang * 60), (v) => (this.wheelSvg.style.transform = `rotate(${v / 60}rad)`));
+    this.set('wheelNow', Math.round((ang / WHEEL_LOCK) * 20) * 5, (v) => this.wheel.setAttribute('aria-valuenow', String(v)));
     if (!this.tilt.hidden) this.set('tilt', Math.round(this.input.tilt.value * 50), (v) => (this.tiltDot.style.left = `${50 + v}%`));
 
     // Free drive extras.
@@ -435,7 +458,7 @@ export class UI {
       const veh = this.meta.vehicles[hud[HUD.VEHICLE]];
       const keys = l ? (veh && veh.large ? l.large : l.car) : null;
       const key = keys ? keys[stepIdx] : '';
-      this.set('step', `${hud[HUD.LESSON]}:${stepIdx}:${steps}`, () => {
+      this.set('step', `${hud[HUD.LESSON]}:${stepIdx}:${steps}:${key}`, () => {
         this.stepNo.textContent = `${stepIdx + 1}/${steps}`;
         this.stepName.textContent = l ? t(`lesson.${l.key}`) : '';
         this.stepText.textContent = key ? t(`step.${key}`) : '';
@@ -534,21 +557,22 @@ export class UI {
     this.list.append(this.freeItem);
     const panel = h('div', { class: 'wd-glass wd-panel' }, h('h2', { text: t('menu.lessons') }), this.list);
 
-    this.dTitle = h('h3');
-    this.dDesc = h('p');
-    this.dNote = h('p', { class: 'wd-note', hidden: true, text: t('menu.unavailable') });
+    this.dTitle = h('h3', { id: 'wd-d-title' });
+    this.dDesc = h('p', { id: 'wd-d-desc' });
+    this.dNote = h('p', { class: 'wd-note', id: 'wd-d-note', hidden: true, text: t('menu.unavailable') });
     this.vName = h('div', { class: 'wd-veh-name' });
     this.vDesc = h('div', { class: 'wd-veh-desc' });
     this.vSpecs = h('ul', { class: 'wd-specs' });
-    const veh = h('div', { class: 'wd-veh' }, this.menuButton('prev', t('menu.prev'), () => host.selectVehicle(-1)), h('div', null, this.vName, this.vDesc, this.vSpecs), this.menuButton('next', t('menu.next'), () => host.selectVehicle(1)));
+    const veh = h('div', { class: 'wd-veh' }, this.menuButton('prev', t('menu.prev'), () => host.selectVehicle(-1)), h('div', { 'aria-live': 'polite', 'aria-atomic': 'true' }, this.vName, this.vDesc, this.vSpecs), this.menuButton('next', t('menu.next'), () => host.selectVehicle(1)));
     this.swatches = h('div', { class: 'wd-swatches', role: 'group', 'aria-label': t('menu.color') });
     this.swatchEls = PAINTS.map((p, i) => {
-      const b = h('button', { type: 'button', class: 'wd-swatch', 'aria-label': `${t('menu.color')} ${i + 1}`, 'aria-pressed': 'false', on: { click: () => host.setPaint(i) } }, h('i', { style: `background:${p[3]}` }));
+      const b = h('button', { type: 'button', class: 'wd-swatch', 'aria-label': t(`color.${i}`), title: t(`color.${i}`), 'aria-pressed': 'false', on: { click: () => host.setPaint(i) } }, h('i', { style: `background:${p[3]}` }));
       this.swatches.append(b);
       return b;
     });
-    this.demoBtn = h('button', { type: 'button', class: 'wd-pill is-ghost', text: t('menu.demo'), on: { click: () => host.start(this.selected, true) } });
-    this.startBtn = h('button', { type: 'button', class: 'wd-pill', text: t('menu.start'), on: { click: () => host.start(this.selected, false) } });
+    const about = 'wd-d-title wd-d-desc wd-d-note';
+    this.demoBtn = h('button', { type: 'button', class: 'wd-pill is-ghost', text: t('menu.demo'), 'aria-describedby': about, on: { click: () => host.start(this.selected, true) } });
+    this.startBtn = h('button', { type: 'button', class: 'wd-pill', text: t('menu.start'), 'aria-describedby': about, on: { click: () => host.start(this.selected, false) } });
     const detail = h('div', { class: 'wd-glass wd-panel wd-detail' }, this.dTitle, this.dDesc, this.dNote, veh, this.swatches, h('div', { class: 'wd-actions' }, this.demoBtn, this.startBtn));
     this.menu = h('div', { class: 'wd-menu' }, head, panel, h('div', { class: 'wd-right' }, detail));
     this.ui.append(this.menu);
@@ -598,11 +622,12 @@ export class UI {
     this.startBtn.textContent = l ? t('menu.start') : t('menu.free');
     this.vName.textContent = t(`veh.${v.key}`);
     this.vDesc.textContent = t(`veh.${v.key}.desc`);
+    const num = (n, d) => n.toLocaleString(this.root.lang || undefined, { minimumFractionDigits: d, maximumFractionDigits: d });
     this.vSpecs.replaceChildren(
-      h('li', null, `${t('spec.len')} `, h('b', { text: `${v.len.toFixed(2)} m` })),
-      h('li', null, `${t('spec.width')} `, h('b', { text: `${v.width.toFixed(2)} m` })),
-      h('li', null, `${t('spec.turn')} `, h('b', { text: `${v.turn.toFixed(1)} m` })),
-      h('li', null, `${t('spec.mass')} `, h('b', { text: `${v.mass.toLocaleString()} kg` })),
+      h('li', null, `${t('spec.len')} `, h('b', { text: `${num(v.len, 2)} m` })),
+      h('li', null, `${t('spec.width')} `, h('b', { text: `${num(v.width, 2)} m` })),
+      h('li', null, `${t('spec.turn')} `, h('b', { text: `${num(v.turn, 1)} m` })),
+      h('li', null, `${t('spec.mass')} `, h('b', { text: `${num(v.mass, 0)} kg` })),
     );
     this.swatchEls.forEach((b, i) => b.setAttribute('aria-pressed', i === s.paint ? 'true' : 'false'));
     const u = s.user;
@@ -624,9 +649,10 @@ export class UI {
 
   openModal(content, opts = {}) {
     this.closeModal();
-    const box = h('div', { class: `wd-glass wd-modal ${opts.wide ? 'is-wide' : ''}`, role: 'dialog', 'aria-modal': 'true', 'aria-label': opts.label || '' }, content);
+    const box = h('div', { class: `wd-glass wd-modal ${opts.wide ? 'is-wide' : ''}`, role: 'dialog', 'aria-modal': 'true', 'aria-label': opts.label || '', 'aria-describedby': opts.describedBy || null }, content);
     const veil = h('div', { class: 'wd-veil' }, box);
     this.modal = { veil, onClose: opts.onClose, restore: document.activeElement, sticky: !!opts.sticky };
+    for (const el of this.behind()) el.inert = true;
     veil.addEventListener('pointerdown', (e) => {
       if (e.target === veil && !opts.sticky) this.closeModal(true);
     });
@@ -656,9 +682,24 @@ export class UI {
     if (!m) return false;
     this.modal = null;
     m.veil.remove();
-    if (m.restore && m.restore.isConnected && typeof m.restore.focus === 'function') m.restore.focus({ preventScroll: true });
+    for (const el of this.behind()) el.inert = false;
+    // Back to where the player was, unless that control has gone with the screen it was on.
+    if (m.restore && m.restore.isConnected && typeof m.restore.focus === 'function' && m.restore.getClientRects().length) m.restore.focus({ preventScroll: true });
     if (notify && m.onClose) m.onClose();
     return true;
+  }
+
+  /** Everything a dialog covers. */
+  behind() {
+    return [...this.ui.children].filter((el) => !el.classList.contains('wd-veil'));
+  }
+
+  /** Put the keyboard on the screen that has just appeared. */
+  focusView(menu) {
+    // Driving: the game itself, so that Space stays the brake and not a button's key.
+    // The menu only appears with the next frame, so its button is focused then.
+    this.focusWant = menu ? 'menu' : null;
+    if (!menu && !this.modal) this.root.focus({ preventScroll: true });
   }
 
   get modalOpen() {
@@ -693,7 +734,7 @@ export class UI {
     const { t, host } = this;
     const s = host.settings();
     const seg = (key, options, current) => {
-      const box = h('div', { class: 'wd-seg', role: 'group' });
+      const box = h('div', { class: 'wd-seg', role: 'group', 'aria-label': t(`set.${key === 'env' ? 'time' : key}`) });
       const btns = options.map(([value, label]) => {
         const b = h('button', { type: 'button', text: label, 'aria-pressed': String(value === current), on: { click: () => {
           btns.forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
@@ -721,7 +762,7 @@ export class UI {
         h('div', { class: 'wd-field' }, h('span', { text: t('set.time') }), seg('env', [0, 1, 2, 3].map((i) => [i, t(`set.time.${i}`)]), s.env)),
         h('div', { class: 'wd-field' }, h('span', { text: t('set.quality') }), seg('quality', [0, 1, 2].map((i) => [i, t(`set.quality.${i}`)]), s.quality)),
         h('div', { class: 'wd-field' }, h('span', { text: t('set.sound') }), range('volume', '0', '1', '0.05', String(s.volume), t('set.sound'))),
-        h('div', { class: 'wd-keys' }, h('p', { text: t('keys.drive') }), h('p', { text: t('keys.car') }), h('p', { text: t('keys.sig') }), h('p', { text: t('keys.misc') })),
+        h('div', { class: 'wd-keys', role: 'document', tabindex: '0', 'aria-label': t('set.keys') }, h('p', { text: t('keys.drive') }), h('p', { text: t('keys.car') }), h('p', { text: t('keys.sig') }), h('p', { text: t('keys.misc') })),
         h('div', { style: 'margin-top:12px' }, this.pill(t('set.done'), done, false, true)),
       ),
       { label: t('set.title'), wide: true, onClose: () => (back ? back() : host.settingsClosed()) },
@@ -735,13 +776,13 @@ export class UI {
       this.openModal(h('div', { class: 'wd-stack' }, h('h2', { text: t('result.demo') }), this.pill(t('result.try'), () => host.restart(false), false, true), this.pill(t('result.menu'), () => host.toMenu(), true)), { label: t('result.demo'), sticky: true });
       return;
     }
-    const stamp = h('div', { class: `wd-stamp ${r.passed ? '' : 'is-fail'}`, text: r.passed ? t('result.pass') : r.failed ? t('result.stopped') : t('result.fail') });
-    const nums = h('div', { class: 'wd-result-nums' }, h('div', null, t('result.score'), h('b', { text: String(r.score) })), h('div', null, t('result.time'), h('b', { text: fmtTime(r.time) })));
+    const stamp = h('div', { id: 'wd-r-stamp', class: `wd-stamp ${r.passed ? '' : 'is-fail'}`, text: r.passed ? t('result.pass') : r.failed ? t('result.stopped') : t('result.fail') });
+    const nums = h('div', { id: 'wd-r-nums', class: 'wd-result-nums' }, h('div', null, t('result.score'), h('b', { text: String(r.score) })), h('div', null, t('result.time'), h('b', { text: fmtTime(r.time) })));
     const items = r.log.map(([ev, pts]) => {
       const e = meta.events[ev];
       return h('li', null, h('span', { text: e ? t(`event.${e.key}`) : '' }), h('b', { text: pts ? String(pts) : '×' }));
     });
-    const log = items.length ? h('ul', { class: 'wd-log', 'aria-label': t('result.deductions') }, items) : h('p', { style: 'margin:12px 0;color:var(--dim)', text: t('result.none') });
+    const log = items.length ? h('ul', { id: 'wd-r-log', class: 'wd-log', 'aria-label': t('result.deductions') }, items) : h('p', { id: 'wd-r-log', style: 'margin:12px 0;color:var(--dim)', text: t('result.none') });
     this.openModal(
       h(
         'div',
@@ -751,7 +792,7 @@ export class UI {
         log,
         h('div', { class: 'wd-row' }, this.pill(t('result.menu'), () => host.toMenu(), true), this.pill(t('result.retry'), () => host.restart(), !r.passed ? false : true, !r.passed), r.passed && r.hasNext ? this.pill(t('result.next'), () => host.next(), false, true) : null),
       ),
-      { label: r.passed ? t('result.pass') : t('result.fail'), wide: true, sticky: true },
+      { label: r.passed ? t('result.pass') : r.failed ? t('result.stopped') : t('result.fail'), describedBy: 'wd-r-nums wd-r-log', wide: true, sticky: true },
     );
   }
 

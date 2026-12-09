@@ -1043,7 +1043,7 @@ impl Cabin {
                     self.refuse(4);
                 } else if cur == Gear::P && brake < 0.3 {
                     self.refuse(1);
-                } else if g != Gear::N && cur != Gear::N && !slow {
+                } else if (g != Gear::N && cur != Gear::N || g == Gear::P) && !slow {
                     self.refuse(3);
                 } else if (g == Gear::P || g == Gear::R) && veh.speed > 0.5 || g == Gear::D && veh.speed < -0.5 {
                     self.refuse(3);
@@ -1401,7 +1401,8 @@ impl Run {
                 self.roll_stage = 0;
             }
             let back = self.s_max - s;
-            if veh.ctl.gear == Gear::D && v < -0.05 {
+            // Any gear but reverse: slipping into N on the slope is still rolling back.
+            if veh.ctl.gear != Gear::R && v < -0.05 {
                 if back > 0.35 && self.roll_stage == 0 {
                     self.event(EV_ROLLBACK);
                     self.roll_stage = 1;
@@ -1433,7 +1434,8 @@ impl Run {
         let measure = if reverse { s } else { front_s };
         let (ok, dwell) = match st.goal {
             Goal::Belt => (e.belt, 0.0),
-            Goal::BrakeHeld => (veh.ctl.brake > 0.5, 0.4),
+            // The lightest press of the touch pedal reads 0.3.
+            Goal::BrakeHeld => (veh.ctl.brake > 0.25, 0.4),
             Goal::EngineOn => (veh.engine_on, 0.0),
             Goal::EngineOff => (!veh.engine_on, 0.0),
             Goal::GearD => (gear == Gear::D, 0.0),

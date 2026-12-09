@@ -72,10 +72,11 @@ const langMenu = $('lang');
 document.addEventListener('click', (e) => {
   if (langMenu.open && !langMenu.contains(e.target)) langMenu.open = false;
 });
-langMenu.addEventListener('keydown', (e) => {
+document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape' && langMenu.open) {
+    const inside = langMenu.contains(document.activeElement);
     langMenu.open = false;
-    langMenu.querySelector('summary').focus();
+    if (inside) langMenu.querySelector('summary').focus();
   }
 });
 langMenu.addEventListener('focusout', (e) => {
@@ -312,6 +313,8 @@ function fail(message) {
   alertBox.textContent = message;
   alertBox.hidden = false;
   alertBox.scrollIntoView({ block: 'center' });
+  // Whoever pressed a Start button further down the page follows the message up.
+  alertBox.focus({ preventScroll: true });
 }
 
 function openOwnTab() {
@@ -348,6 +351,8 @@ async function start(fullscreen) {
       appName: data.name,
       onExit: () => {
         game = null;
+        // The game took the whole page; hand the keyboard back where it was started.
+        (startButtons.find((b) => b.getClientRects().length) || startButtons[0])?.focus({ preventScroll: true });
         if (!navigator.globalPrivacyControl) setTimeout(oneTap, 600);
       },
     });
@@ -363,8 +368,11 @@ async function start(fullscreen) {
 for (const b of startButtons) b.addEventListener('click', () => start(true));
 
 // Opened from the home screen: the app is already full screen, go straight to the game.
+// A browser's own full-screen mode (F11) also reports "fullscreen", so that alone only counts
+// together with the address the installed app starts from.
 const standalone = matchMedia('(display-mode: fullscreen), (display-mode: standalone)').matches || navigator.standalone === true;
-if (standalone && !framed) start(false);
+const launched = navigator.standalone === true || matchMedia('(display-mode: standalone)').matches || (standalone && new URLSearchParams(location.search).get('source') === 'pwa');
+if (launched && !framed) start(false);
 
 // --- Install -----------------------------------------------------------------------------
 

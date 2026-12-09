@@ -6,17 +6,18 @@ export default {
   name: 'Wakaba Drive',
   title: 'Wakaba Drive — Mô phỏng trường dạy lái xe 3D miễn phí trên trình duyệt',
   description:
-    'Trình mô phỏng trường dạy lái xe 3D miễn phí chạy ngay trên trình duyệt. Luyện khởi động máy, đường chữ S, đường gấp khúc, khởi hành ngang dốc và ghép xe dọc trên sân tập kiểu Nhật. Lái bằng cách nghiêng điện thoại, 5 loại xe từ xe hybrid đến xe tải hạng nặng, góc nhìn người lái và góc nhìn thứ ba. Không cần cài đặt.',
+    'Trình mô phỏng trường dạy lái xe 3D miễn phí chạy ngay trên trình duyệt. Luyện khởi động máy, đường chữ S, đường gấp khúc, khởi hành ngang dốc và ghép xe ngang trên sân tập kiểu Nhật. Lái bằng cách nghiêng điện thoại, 5 loại xe từ xe hybrid đến xe tải hạng nặng, góc nhìn người lái và góc nhìn thứ ba. Không cần cài đặt.',
   tagline: 'Mô phỏng trường dạy lái xe 3D trên trình duyệt',
   skip: 'Chuyển đến nội dung',
   nav: { label: 'Mục lục trang', features: 'Tính năng', lessons: 'Bài học', vehicles: 'Loại xe', controls: 'Cách điều khiển', faq: 'Câu hỏi thường gặp' },
   hero: {
     kicker: 'Miễn phí · Không cần đăng ký · Không cần cài đặt',
     h1: 'Trình mô phỏng học lái ô tô 3D tái hiện trọn vẹn một trường dạy lái',
-    lead: 'Từ khởi động máy đến đường chữ S, đường gấp khúc, khởi hành ngang dốc và ghép xe dọc. Lái xe hoặc đi bộ tự do trong sân tập và luyện bao nhiêu lần tùy thích.',
+    lead: 'Từ khởi động máy đến đường chữ S, đường gấp khúc, khởi hành ngang dốc và ghép xe ngang. Lái xe hoặc đi bộ tự do trong sân tập và luyện bao nhiêu lần tùy thích.',
     start: 'Bắt đầu bài học',
     note: 'Mở toàn màn hình ở chế độ ngang (cần trình duyệt hỗ trợ WebGPU)',
-    install: 'Cài như ứng dụng',
+    noscript: 'Cần bật JavaScript để chạy trình mô phỏng.',
+    install: 'Cài đặt như ứng dụng',
     badges: ['10 bài học', '5 loại xe', 'Góc nhìn người lái & thứ ba', 'Lái bằng cách nghiêng máy'],
     alt: 'Chiếc xe hybrid màu đỏ đang chạy qua đường chữ S của sân tập lái, hai bên là các cọc sọc đỏ trắng',
   },
@@ -27,7 +28,7 @@ export default {
       ['power', 'Bắt đầu từ việc nổ máy', 'Dây an toàn, phanh, nút khởi động, cần số, phanh tay. Từng bước trước khi xuất phát được hướng dẫn theo thứ tự, làm sai thứ tự sẽ được nhắc ngay.'],
       ['route', 'Luyện chữ S và gấp khúc thoải mái', 'Hệ thống phát hiện bánh xe ra khỏi đường và va cọc, trừ dần từ 100 điểm. Xem lái mẫu để nắm đường đi rồi tự mình thử sức.'],
       ['walk', 'Khám phá sân tập', 'Chế độ lái tự do không chấm điểm. Bạn có thể xuống xe, đi bộ quanh sân và lên một chiếc xe khác đang đỗ.'],
-      ['phone', 'Nghiêng điện thoại để đánh lái', 'Chọn lái bằng cách nghiêng máy (con quay), vô lăng cảm ứng hoặc nút trái/phải. Hỗ trợ cả bàn phím và tay cầm chơi game.'],
+      ['phone', 'Nghiêng điện thoại để đánh lái', 'Chọn lái bằng cách nghiêng máy (cảm biến nghiêng), vô lăng cảm ứng hoặc nút trái/phải. Hỗ trợ cả bàn phím và tay cầm chơi game.'],
       ['truck', 'Từ xe con đến xe tải hạng nặng', 'Xe hybrid 5 cửa, xe kei, xe tải hạng trung, xe tải hạng nặng và xe buýt lớn. Cảm nhận sự khác biệt về độ lệch bánh sau và phần đuôi xe.'],
       ['eye', 'Góc nhìn người lái và góc nhìn thứ ba', 'Chuyển đổi chỉ bằng một chạm giữa ghế lái có gương chiếu hậu hoạt động, camera bám theo phía sau xe và góc nhìn từ trên xuống.'],
     ],
@@ -37,14 +38,14 @@ export default {
     items: [
       ['cockpit', 'Đường chữ S nhìn từ ghế lái, gương trong xe và gương cửa phản chiếu phía sau', 'Góc nhìn người lái: nhìn gương để kiểm tra bánh sau khi vào đường chữ S'],
       ['truck', 'Chiếc xe tải hạng nặng màu trắng đang đi vào đường gấp khúc', 'Thử sức với đường gấp khúc bằng xe tải hạng nặng'],
-      ['bus', 'Chiếc xe buýt lớn chạy trên đường vòng ngoài lúc chiều tà', 'Chọn thời tiết: trời nắng, buổi chiều, ban đêm hoặc trời âm u'],
+      ['bus', 'Chiếc xe buýt lớn chạy trên đường vòng ngoài lúc chiều tà', 'Chọn thời gian và thời tiết: trời nắng, chiều tối, ban đêm hoặc nhiều mây'],
       ['kei', 'Chiếc xe kei màu kem đang rẽ qua đường gấp khúc, nhìn từ trên cao', 'Xe kei đi qua đường gấp khúc hẹp một cách dễ dàng'],
     ],
   },
   lessons: {
     title: 'Danh sách bài học (10 bài)',
-    lead: 'Từ quy trình cơ bản đến bài thi tổng hợp. Mỗi bài bắt đầu với 100 điểm và bị trừ khi mắc lỗi; từ 70 điểm trở lên là đạt.',
-    note: 'Các bài khởi hành ngang dốc, qua đường sắt, lùi vào chuồng và ghép xe dọc chỉ dành cho xe con (xe hybrid và xe kei).',
+    lead: 'Từ quy trình cơ bản đến bài thi tổng hợp. Mỗi bài bắt đầu với 100 điểm và bị trừ khi mắc lỗi; từ 70 điểm trở lên là đạt. Va chạm, vượt đèn đỏ, chạy ra khỏi sân tập hoặc lật xe sẽ kết thúc bài thi ngay lập tức.',
+    note: 'Các bài khởi hành ngang dốc, qua đường sắt, ghép xe dọc (lùi chuồng) và ghép xe ngang chỉ dành cho xe con (xe hybrid và xe kei).',
     free: 'Lái tự do & khám phá',
     freeDesc: 'Lái tự do không chấm điểm, hoặc xuống xe đi bộ quanh trường.',
   },
@@ -61,7 +62,7 @@ export default {
     lead: 'Có thể lái bằng điện thoại, bàn phím hoặc tay cầm chơi game.',
     groups: [
       ['Điện thoại & máy tính bảng', [
-        ['Vô lăng', 'Nghiêng máy sang trái/phải (con quay), vô lăng cảm ứng hoặc nút trái/phải'],
+        ['Vô lăng', 'Nghiêng máy sang trái/phải (cảm biến nghiêng), vô lăng cảm ứng hoặc nút trái/phải'],
         ['Ga & phanh', 'Bàn đạp ở góc dưới bên phải'],
         ['Số, xi nhan, nổ máy', 'Các nút ở cạnh dưới màn hình'],
         ['Nhìn xung quanh', 'Kéo trên màn hình'],
@@ -88,7 +89,7 @@ export default {
   tech: {
     title: 'Cách hoạt động và yêu cầu',
     body: [
-      'Bộ máy game được viết bằng Rust và biên dịch sang WebAssembly. Phần hiển thị gọi trực tiếp WebGPU: không dùng Three.js, không dùng thư viện 3D hay game engine có sẵn. Vật lý của xe như trượt lốp, dồn tải và độ lệch bánh sau cũng được tính ngay trong bộ máy.',
+      'Engine của trò chơi được viết bằng Rust và biên dịch sang WebAssembly. Phần hiển thị gọi trực tiếp WebGPU: không dùng Three.js, không dùng thư viện 3D hay game engine có sẵn. Vật lý của xe như trượt lốp, dồn tải và độ lệch bánh sau cũng được tính ngay trong bộ máy.',
       'Bạn cần trình duyệt hỗ trợ WebGPU (Chrome, Edge hoặc Safari bản mới nhất). Thêm trang vào màn hình chính để mở toàn màn hình như một ứng dụng, kể cả khi không có mạng.',
     ],
   },
@@ -97,12 +98,12 @@ export default {
     items: [
       ['Wakaba Drive là gì?', 'Wakaba Drive là trình mô phỏng trường dạy lái xe 3D miễn phí chạy trên trình duyệt. Trò chơi tái hiện sân tập của một trường dạy lái ở Nhật Bản và cho bạn luyện 10 bài, từ khởi động máy đến đường chữ S, đường gấp khúc và bài thi tổng hợp.'],
       ['Có miễn phí không? Có cần cài đặt hay đăng ký không?', 'Hoàn toàn miễn phí, không cần cài đặt và không cần tài khoản. Chỉ cần mở trang và nhấn “Bắt đầu bài học”. Nếu thêm vào màn hình chính, trò chơi sẽ mở toàn màn hình như một ứng dụng và chạy được cả khi không có mạng.'],
-      ['Có thể luyện những bài nào?', 'Khởi động máy và xuất phát, chạy vòng ngoài, đường chữ S, đường gấp khúc, khởi hành ngang dốc, qua đường sắt, đèn tín hiệu và rẽ, lùi vào chuồng, ghép xe dọc và bài thi tổng hợp: tổng cộng 10 bài, cùng chế độ lái tự do không chấm điểm.'],
-      ['Có chơi được trên điện thoại không?', 'Có. Trên điện thoại hỗ trợ WebGPU, bạn đánh lái bằng cách nghiêng máy, hoặc chuyển sang vô lăng cảm ứng hay nút trái/phải. Khi bắt đầu, trò chơi tự chuyển sang toàn màn hình ở chế độ ngang.'],
+      ['Có thể luyện những bài nào?', 'Khởi động máy và xuất phát, chạy vòng ngoài, đường chữ S, đường gấp khúc, khởi hành ngang dốc, qua đường sắt, đèn tín hiệu và rẽ, ghép xe dọc (lùi chuồng), ghép xe ngang và bài thi tổng hợp: tổng cộng 10 bài, cùng chế độ lái tự do không chấm điểm.'],
+      ['Có chơi được trên điện thoại không?', 'Có. Trên điện thoại hỗ trợ WebGPU, bạn đánh lái bằng cách nghiêng máy, hoặc chuyển sang vô lăng cảm ứng hay nút trái/phải. Khi bắt đầu, trò chơi tự chuyển sang toàn màn hình ở chế độ ngang (trên iPhone, hãy thêm vào Màn hình chính rồi mở từ đó để có toàn màn hình).'],
       ['Có thể lái những loại xe nào?', 'Có 5 loại: xe hybrid 5 cửa, xe kei, xe tải hạng trung, xe tải hạng nặng và xe buýt lớn. Mỗi xe có kích thước và bán kính quay vòng riêng, và bạn có thể đổi màu sơn.'],
       ['Đăng nhập Google dùng để làm gì?', 'Khi đăng nhập, tiến độ học và điểm cao nhất được lưu riêng cho từng tài khoản. Dữ liệu chỉ nằm trên thiết bị của bạn và không được gửi lên máy chủ. Không đăng nhập vẫn dùng được mọi tính năng.'],
       ['Trò chơi có giúp tôi thi bằng lái thật không?', 'Trò chơi giúp bạn hình dung quy trình và làm quen với kích thước xe, nhưng không thay thế được việc học lái thực tế và học lý thuyết. Luật giao thông trong game theo quy tắc đi bên trái của Nhật Bản. Khi lái xe thật, hãy luôn tuân theo hướng dẫn của giáo viên và pháp luật.'],
-      ['Nếu trò chơi không chạy thì sao?', 'Hãy dùng trình duyệt mới nhất có hỗ trợ WebGPU như Chrome, Edge hoặc Safari. Nếu chạy chậm, hãy chọn chất lượng hình ảnh “Nhẹ” trong phần cài đặt.'],
+      ['Nếu trò chơi không chạy thì sao?', 'Hãy dùng trình duyệt mới nhất có hỗ trợ WebGPU như Chrome, Edge hoặc Safari. Nếu chạy chậm, hãy đặt Đồ họa thành “Nhẹ” trong phần cài đặt.'],
     ],
   },
   footer: {
@@ -129,7 +130,7 @@ export default {
     close: 'Đóng',
     loading: 'Đang tải…',
     loadError: 'Tải thất bại. Hãy kiểm tra kết nối và thử lại.',
-    installTitle: 'Cài như ứng dụng',
+    installTitle: 'Cài đặt như ứng dụng',
     installHelp: 'Chọn “Thêm vào Màn hình chính” hoặc “Cài đặt ứng dụng” trong menu trình duyệt để mở toàn màn hình như một ứng dụng. Trên iPhone và iPad, hãy nhấn nút Chia sẻ rồi chọn “Thêm vào Màn hình chính”.',
   },
 };

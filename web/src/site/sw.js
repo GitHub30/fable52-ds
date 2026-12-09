@@ -61,21 +61,28 @@ async function stored(request, anyVersion = false) {
   return undefined;
 }
 
+/** The page saved at install time for an address, if any. */
+async function savedPage(request) {
+  const url = new URL(request.url);
+  url.search = '';
+  url.hash = '';
+  url.pathname = url.pathname.replace(/index\.html$/, '');
+  const hit = await stored(url.href);
+  if (hit || url.pathname.endsWith('/')) return hit;
+  // "/en" is "/en/": send the browser there, or the page's relative addresses would break.
+  return (await stored(`${url.href}/`)) ? Response.redirect(`${url.href}/`, 302) : undefined;
+}
+
 // Pages: always from the network when it answers; offline, the page saved at install time.
+// A network that takes for ever is treated like none, as long as there is a saved page.
 async function page(request) {
+  const net = fetch(request);
+  net.catch(() => {});
   try {
-    return await fetch(request);
+    const first = await Promise.race([net, new Promise((resolve) => setTimeout(resolve, 5000, null))]);
+    return first || (await savedPage(request)) || (await net);
   } catch {
-    const url = new URL(request.url);
-    url.search = '';
-    url.hash = '';
-    url.pathname = url.pathname.replace(/index\.html$/, '');
-    return (
-      (await stored(url.href)) ||
-      (url.pathname.endsWith('/') ? undefined : await stored(`${url.href}/`)) ||
-      (await stored(new URL('404.html', SCOPE).href)) ||
-      Response.error()
-    );
+    return (await savedPage(request)) || (await stored(new URL('404.html', SCOPE).href)) || Response.error();
   }
 }
 
@@ -89,9 +96,21 @@ async function immutable(event) {
 async function refresh(event) {
   const hit = await stored(event.request);
   const fresh = fetch(event.request).then((response) => keep(event, event.request, response));
-  if (!hit) return fresh;
-  event.waitUntil(fresh.catch(() => {}));
-  return hit;
+  if (hit) {
+    event.waitUntil(fresh.catch(() => {}));
+    return hit;
+  }
+  try {
+    return await fresh;
+  } catch (e) {
+    // Offline, and this picture was never fetched at this size: another size will do.
+    const m = /^(.*-)(?:640|960|1280)(\.webp)$/.exec(event.request.url);
+    for (const size of m ? [640, 960, 1280] : []) {
+      const other = await stored(`${m[1]}${size}${m[2]}`);
+      if (other) return other;
+    }
+    throw e;
+  }
 }
 
 self.addEventListener('fetch', (event) => {

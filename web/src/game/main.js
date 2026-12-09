@@ -39,6 +39,8 @@ class Game {
     root.dataset.mode = 'load';
     root.dataset.lesson = '0';
     root.setAttribute('role', 'application');
+    // While driving the keyboard belongs to the game as a whole, not to one of its buttons.
+    root.tabIndex = -1;
     root.setAttribute('aria-label', opts.appName);
     const canvas = document.createElement('canvas');
     canvas.className = 'wd-canvas';
@@ -182,7 +184,7 @@ class Game {
     this.renderer.resize();
     this.lastT = performance.now();
     this.raf = requestAnimationFrame(this.frame);
-    this.ui.startBtn.focus({ preventScroll: true });
+    this.ui.focusView(true);
   }
 
   createRenderer(quality) {
@@ -338,6 +340,7 @@ class Game {
     store.setSetting('vehicle', this.vehicle);
     this.refreshMenu();
     this.letSleep();
+    this.ui.focusView(true);
   }
 
   start(sel, demo) {
@@ -348,6 +351,7 @@ class Game {
     else if (!x.start_lesson(sel, demo ? 1 : 0)) return;
     this.unpause();
     this.setDriving(true); // controls are live before the next frame is drawn
+    this.ui.focusView(false);
     x.command(CMD.CAMERA, clampInt(store.settings().cam, 0, 2, 0));
     this.sound.large = !!this.meta.vehicles[this.vehicle].large;
     this.lastT = performance.now();
@@ -366,7 +370,9 @@ class Game {
     this.engine.x.start_lesson(id, keepDemo ? 1 : 0);
     this.engine.x.command(CMD.CAMERA, cam);
     this.setDriving(true);
+    this.ui.focusView(false);
     this.lastT = performance.now();
+    if (this.touch) enterFullscreen();
   }
 
   next() {
@@ -427,15 +433,21 @@ class Game {
   }
 
   async setQuality(q) {
-    if (this.swapping || !this.renderer) return;
+    this.wantQuality = q;
+    if (this.swapping || !this.renderer || this.renderer.quality === q) return;
     this.swapping = true;
-    const old = this.renderer;
-    this.renderer = null;
-    old.destroy();
     try {
-      const r = await this.createRenderer(q);
-      if (this.destroyed) r.destroy();
-      else {
+      // The setting can change again while a renderer is being built: carry on until the one
+      // in place is the one asked for last.
+      while (!this.destroyed && (!this.renderer || this.renderer.quality !== this.wantQuality)) {
+        const old = this.renderer;
+        this.renderer = null;
+        old?.destroy();
+        const r = await this.createRenderer(this.wantQuality);
+        if (this.destroyed) {
+          r.destroy();
+          break;
+        }
         this.renderer = r;
         r.resize();
       }
@@ -561,7 +573,8 @@ class Game {
     for (let i = 0; i < n; i++) log.push([raw[i * 2], raw[i * 2 + 1]]);
     let best = false;
     if (!demo && lesson) {
-      best = store.saveResult(lesson.key, large, score, passed, time);
+      // A run that was stopped (crash, red light, off the course) has no score worth keeping.
+      if (!failed) best = store.saveResult(lesson.key, large, score, passed, time);
       this.sound.cue(passed ? 'pass' : 'fail');
       this.refreshMenu();
     }

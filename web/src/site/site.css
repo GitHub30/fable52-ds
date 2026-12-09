@@ -85,6 +85,8 @@ body {
 }
 :lang(ja) :is(h1, h2, h3, .lead, .sub) {
   word-break: auto-phrase;
+  /* A phrase longer than a very narrow column may still break inside. */
+  overflow-wrap: anywhere;
 }
 h1,
 h2,
@@ -131,11 +133,13 @@ button {
   position: absolute;
 }
 .wrap {
-  width: min(1120px, 100% - 2.5rem);
+  /* Clear of a notch or rounded corner when the page runs edge to edge. */
+  --gutter: calc(max(1.25rem, env(safe-area-inset-left)) + max(1.25rem, env(safe-area-inset-right)));
+  width: min(1120px, 100% - var(--gutter));
   margin-inline: auto;
 }
 .narrow {
-  width: min(780px, 100% - 2.5rem);
+  width: min(780px, 100% - var(--gutter));
 }
 .skip {
   position: absolute;
@@ -177,6 +181,7 @@ button {
   position: sticky;
   top: 0;
   z-index: 20;
+  padding-top: env(safe-area-inset-top);
   background: var(--top);
   -webkit-backdrop-filter: blur(12px);
   backdrop-filter: blur(12px);
@@ -192,12 +197,17 @@ button {
   display: flex;
   align-items: center;
   gap: 0.5rem;
+  min-width: 0;
   min-height: 44px;
   color: var(--text);
   font-weight: 800;
   font-size: 1.0625rem;
   text-decoration: none;
   white-space: nowrap;
+}
+.brand span {
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .mark {
   width: 28px;
@@ -298,6 +308,13 @@ button {
   background: var(--accent-soft);
   color: var(--accent-text);
 }
+/* Not by colour alone. */
+.lang a[aria-current]::after {
+  content: '✓';
+  margin-left: auto;
+  padding-left: 0.5rem;
+  font-weight: 800;
+}
 .i-sun,
 :root[data-theme='dark'] .i-moon {
   display: none;
@@ -328,12 +345,32 @@ button {
 }
 .acct-name {
   display: none;
-  max-width: 9rem;
+  max-width: 9ch;
   overflow: hidden;
   text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* The narrowest screens (320 px, or 400 % zoom): the header gives up its spacing first. */
+@media (max-width: 379px) {
+  .bar {
+    gap: 0.25rem;
+  }
+  .tools {
+    gap: 0;
+  }
+  .top .wrap {
+    --gutter: calc(max(0.75rem, env(safe-area-inset-left)) + max(0.75rem, env(safe-area-inset-right)));
+  }
+  .brand {
+    font-size: 1rem;
+  }
 }
 @media (min-width: 560px) {
-  .lang-name,
+  .lang-name {
+    display: block;
+  }
+}
+@media (min-width: 680px) {
   .acct-name {
     display: block;
   }
@@ -343,6 +380,15 @@ button {
 }
 @media (min-width: 1040px) {
   .nav {
+    display: flex;
+  }
+  /* The longest menu (Vietnamese) needs more room beside a signed-in name. */
+  :lang(vi) .nav {
+    display: none;
+  }
+}
+@media (min-width: 1200px) {
+  :lang(vi) .nav {
     display: flex;
   }
 }
@@ -395,6 +441,9 @@ button {
   display: grid;
   gap: 2rem;
   padding-block: 2.25rem 3rem;
+}
+.hero > * {
+  min-width: 0;
 }
 .kicker {
   display: inline-block;
@@ -746,9 +795,6 @@ dialog p {
   margin-top: 0.75rem;
 }
 @media (prefers-reduced-motion: no-preference) {
-  html {
-    scroll-behavior: smooth;
-  }
   .btn,
   .tool,
   .nav a {
