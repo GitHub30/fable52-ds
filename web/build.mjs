@@ -115,11 +115,17 @@ const outputs = Object.entries(result.metafile.outputs).map(([file, info]) => ({
 const appOut = outputs.find((o) => o.info.entryPoint && o.info.entryPoint.endsWith('site/app.js'));
 const preload = appOut.info.imports.filter((i) => i.kind === 'import-statement').map((i) => path.basename(i.path));
 
+// Google's sign-in script adds one <style> element for its button and sizes the button's frame
+// with style attributes. The element is allowed by hash: if Google ships a new one the browser
+// logs a refusal and the button still renders, as it did before this hash was listed. Style
+// attributes cannot carry selectors or scripts, so they are allowed as a class.
+const GSI_BUTTON_STYLE = "'sha256-88QphsXJQwxKP9xXR175ZSMzpaq6Swzj9u3QQ+G2Wig='";
 const cspFor = (css) =>
   [
     "default-src 'self'",
     `script-src 'self' 'wasm-unsafe-eval' ${cspHash(themeJs)} https://accounts.google.com/gsi/client`,
-    `style-src 'self' ${cspHash(css)} https://accounts.google.com/gsi/style`,
+    `style-src 'self' ${cspHash(css)} ${GSI_BUTTON_STYLE} https://accounts.google.com/gsi/style`,
+    "style-src-attr 'unsafe-inline'",
     "img-src 'self' data: https://*.googleusercontent.com",
     "connect-src 'self' https://accounts.google.com/gsi/",
     'frame-src https://accounts.google.com/gsi/',
