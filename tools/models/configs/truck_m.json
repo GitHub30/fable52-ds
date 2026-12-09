@@ -1,0 +1,12 @@
+{
+ "key": "truck_m",
+ "sources": [
+  {
+   "file": "sources/truck_m.glb"
+  }
+ ],
+ "effort": 4,
+ "origin": {
+  "axle0": -2.4
+ }
+}

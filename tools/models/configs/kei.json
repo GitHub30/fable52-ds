@@ -1,0 +1,12 @@
+{
+ "key": "kei",
+ "sources": [
+  {
+   "file": "sources/kei.glb"
+  }
+ ],
+ "effort": 4,
+ "origin": {
+  "axle0": -1.26
+ }
+}
