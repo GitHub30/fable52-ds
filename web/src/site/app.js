@@ -12,6 +12,11 @@ const ui = data.ui;
 const $ = (id) => document.getElementById(id);
 const root = document.documentElement;
 
+// GitHub Pages cannot send the header that forbids framing, so the page checks for itself.
+// Inside someone else's page it stays a plain document: no Google script, no service worker,
+// and Start opens the site in its own tab instead of running the game in the frame.
+const framed = window.top !== window.self;
+
 const GAME_STRINGS = {
   ja: () => import('../game/i18n/ja.js'),
   en: () => import('../game/i18n/en.js'),
@@ -90,13 +95,9 @@ let gsiLoading = null;
 let gsiReady = false;
 let prompted = false;
 
-function safePicture(url) {
-  return typeof url === 'string' && /^https:\/\/[a-z0-9-]+\.googleusercontent\.com\//.test(url) ? url : '';
-}
-
 function paintAccount() {
   const u = store.user();
-  const pic = u ? safePicture(u.picture) : '';
+  const pic = u ? store.safePicture(u.picture) : '';
   acctName.textContent = u ? u.name || ui.account : ui.signin;
   acctBtn.setAttribute('aria-label', u ? `${ui.account}: ${u.name}` : ui.signin);
   if (pic) {
@@ -114,7 +115,7 @@ function paintAccount() {
   $('acct-out').hidden = !!u;
   $('acct-in').hidden = !u;
   $('acct-title').textContent = u ? ui.account : ui.signinTitle;
-  if (u) $('acct-who').textContent = ui.signedIn.replace('{name}', u.name);
+  if (u) $('acct-who').textContent = ui.signedIn.replace('{name}', () => u.name);
   if (game) game.refreshUser();
 }
 
@@ -124,15 +125,25 @@ function decodeJwt(token) {
   return JSON.parse(new TextDecoder().decode(Uint8Array.from(bin, (ch) => ch.charCodeAt(0))));
 }
 
+// Results are filed under a one-way hash of the Google account ID, so the ID itself (which
+// leads to a public profile) is never written to this device.
+async function accountKey(sub) {
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`wakaba-drive:${sub}`));
+  return Array.from(new Uint8Array(digest, 0, 16), (b) => b.toString(16).padStart(2, '0')).join('');
+}
+
 // The ID token arrives straight from Google's script in this browser and is only used to
 // label progress kept on this device. Nothing is unlocked by it, so there is no server and
-// no signature check; the claims are still sanity-checked.
-function onCredential(res) {
+// no signature check; the claims that say who it is for are still checked. Its expiry is not:
+// without a signature check it proves nothing, and it would lock out devices whose clock is off.
+async function onCredential(res) {
   try {
     const p = decodeJwt(res.credential);
     const okIss = p.iss === 'https://accounts.google.com' || p.iss === 'accounts.google.com';
-    if (p.aud !== __GOOGLE_CLIENT_ID__ || !okIss || typeof p.sub !== 'string' || !(p.exp * 1000 > Date.now() - 300000)) throw new Error('claims');
-    store.setUser({ sub: p.sub, name: String(p.name || p.given_name || '').slice(0, 80), picture: safePicture(p.picture) });
+    if (p.aud !== __GOOGLE_CLIENT_ID__ || !okIss || typeof p.sub !== 'string' || !p.sub || p.sub.length > 255) throw new Error('claims');
+    const name = typeof p.name === 'string' ? p.name : typeof p.given_name === 'string' ? p.given_name : '';
+    store.setUser({ id: await accountKey(p.sub), sub: p.sub, name, picture: p.picture });
+    if (!store.user()) throw new Error('store');
     paintAccount();
     if (acctDlg.open) acctDlg.close();
   } catch {
@@ -190,7 +201,7 @@ function renderGoogleButton() {
 
 /** One Tap: shown once per visit, never on top of the game. */
 function oneTap() {
-  if (prompted || game || starting || store.user() || acctDlg.open) return;
+  if (framed || prompted || game || starting || store.user() || acctDlg.open) return;
   prompted = true;
   loadGsi()
     .then(() => {
@@ -202,6 +213,10 @@ function oneTap() {
 }
 
 acctBtn.addEventListener('click', () => {
+  if (framed) {
+    openOwnTab();
+    return;
+  }
   paintAccount();
   acctDlg.showModal();
   if (store.user()) return;
@@ -221,17 +236,36 @@ $('acct-close').addEventListener('click', () => acctDlg.close());
 acctDlg.addEventListener('click', (e) => {
   if (e.target === acctDlg) acctDlg.close();
 });
-$('signout').addEventListener('click', () => {
-  store.setUser(null);
+function signOut(forget) {
+  if (forget) store.forgetUser();
+  else store.setUser(null);
   if (gsiReady) window.google.accounts.id.disableAutoSelect();
+  prompted = true; // someone who has just signed out is not asked to sign in again
   paintAccount();
   acctDlg.close();
+}
+$('signout').addEventListener('click', () => signOut(false));
+$('forget').addEventListener('click', () => {
+  if (window.confirm(ui.forgetConfirm)) signOut(true);
 });
-paintAccount();
+try {
+  paintAccount();
+} catch {
+  // The account button keeps its server-rendered "sign in" state.
+}
+
+// The first release stored the Google account ID itself; replace it by its hash.
+if (store.legacySub()) {
+  accountKey(store.legacySub())
+    .then((id) => store.adopt(id))
+    .catch(() => {});
+}
 
 // Google's script is not requested until the visitor does something: the first paint stays
-// free of third-party code, and One Tap then appears as soon as the page is used.
-{
+// free of third-party code, and One Tap then appears as soon as the page is used. Visitors
+// who send the Global Privacy Control signal are not contacted on their behalf at all: for
+// them the script loads only when they press the sign-in button.
+if (!framed && !navigator.globalPrivacyControl) {
   const events = ['pointerdown', 'pointermove', 'keydown', 'touchstart', 'wheel'];
   const off = new AbortController();
   const first = (e) => {
@@ -280,8 +314,16 @@ function fail(message) {
   alertBox.scrollIntoView({ block: 'center' });
 }
 
+function openOwnTab() {
+  window.open(location.href, '_blank', 'noopener');
+}
+
 async function start(fullscreen) {
   if (starting || game) return;
+  if (framed) {
+    openOwnTab();
+    return;
+  }
   alertBox.hidden = true;
   if (!('gpu' in navigator)) {
     fail(ui.noWebgpu);
@@ -306,7 +348,7 @@ async function start(fullscreen) {
       appName: data.name,
       onExit: () => {
         game = null;
-        setTimeout(oneTap, 600);
+        if (!navigator.globalPrivacyControl) setTimeout(oneTap, 600);
       },
     });
   } catch {
@@ -322,7 +364,7 @@ for (const b of startButtons) b.addEventListener('click', () => start(true));
 
 // Opened from the home screen: the app is already full screen, go straight to the game.
 const standalone = matchMedia('(display-mode: fullscreen), (display-mode: standalone)').matches || navigator.standalone === true;
-if (standalone) start(false);
+if (standalone && !framed) start(false);
 
 // --- Install -----------------------------------------------------------------------------
 
@@ -362,7 +404,7 @@ addEventListener('appinstalled', () => {
 // --- Service worker ----------------------------------------------------------------------
 
 const local = location.hostname === 'localhost' || location.hostname === '127.0.0.1';
-if ('serviceWorker' in navigator && (location.protocol === 'https:' || local)) {
+if (!framed && 'serviceWorker' in navigator && (location.protocol === 'https:' || local)) {
   const register = () => navigator.serviceWorker.register(new URL(__SW_URL__, import.meta.url).href).catch(() => {});
   if (document.readyState === 'complete') register();
   else addEventListener('load', register, { once: true });

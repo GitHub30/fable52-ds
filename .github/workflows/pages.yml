@@ -5,33 +5,37 @@ on:
     branches: [main, claude/bold-ritchie-0pn0f8]
   workflow_dispatch:
 
+# Each job gets only what it needs: the build (which runs third-party install scripts) can read
+# the repository and the Pages settings; only the deploy job can publish.
 permissions:
   contents: read
-  pages: write
-  id-token: write
 
+# A deployment that has started is allowed to finish; a newer push waits for it.
 concurrency:
   group: pages
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   build:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: read
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: npm
-      - name: Add the WebAssembly target
-        run: rustup target add wasm32-unknown-unknown
+      - name: Install the Rust toolchain named in rust-toolchain.toml
+        run: rustup toolchain install || rustup show active-toolchain
       - uses: actions/cache@v4
         with:
           path: |
             ~/.cargo/registry
             ~/.cargo/git
             engine/target
-          key: cargo-${{ runner.os }}-${{ hashFiles('engine/Cargo.lock', 'engine/Cargo.toml') }}
+          key: cargo-${{ runner.os }}-${{ hashFiles('rust-toolchain.toml', 'engine/Cargo.lock', 'engine/Cargo.toml') }}
       - name: Install build tools
         run: npm ci
       - name: Test the engine
@@ -49,6 +53,9 @@ jobs:
   deploy:
     needs: build
     runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}

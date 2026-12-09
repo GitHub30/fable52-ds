@@ -60,17 +60,23 @@ class Game {
     document.documentElement.classList.add('wd-playing');
     document.body.append(root);
 
-    this.sound = new Sound();
-    this.host = this.makeHost();
-    this.ui = new UI(root, this.t, this.host);
-    this.input = new Input(root, {
-      command: (code, arg) => this.command(code, arg),
-      pause: () => this.togglePause(),
-      isForced: () => this.forced,
-    });
-    this.input.enabled = false;
-    this.forced = false;
-    this.layout();
+    // From here on the page behind is switched off, so a failure must hand it back.
+    try {
+      this.sound = new Sound();
+      this.host = this.makeHost();
+      this.ui = new UI(root, this.t, this.host);
+      this.input = new Input(root, {
+        command: (code, arg) => this.command(code, arg),
+        pause: () => this.togglePause(),
+        isForced: () => this.forced,
+      });
+      this.input.enabled = false;
+      this.forced = false;
+      this.layout();
+    } catch (err) {
+      this.exit();
+      throw err;
+    }
 
     const o = { signal: this.abort.signal };
     addEventListener('resize', () => this.layout(), o);
@@ -446,10 +452,14 @@ class Game {
     this.abort.abort();
     if (this.ro) this.ro.disconnect();
     this.letSleep();
-    this.input.destroy();
-    this.sound.destroy();
-    if (this.renderer) this.renderer.destroy();
-    this.ui.destroy();
+    // Each part may be missing when start-up failed half way; none may keep the rest from going.
+    for (const part of [this.input, this.sound, this.renderer, this.ui]) {
+      try {
+        if (part) part.destroy();
+      } catch {
+        // keep tearing down
+      }
+    }
     this.root.remove();
     for (const el of this.inerted) el.inert = false;
     document.documentElement.classList.remove('wd-playing');
@@ -576,6 +586,11 @@ function clampInt(v, lo, hi, fallback) {
  */
 export async function startGame(opts) {
   const game = new Game(opts);
-  await game.boot();
+  try {
+    await game.boot();
+  } catch (err) {
+    game.exit(); // gives the page back; the caller reports the failure
+    throw err;
+  }
   return { exit: () => game.exit(), refreshUser: () => game.engine && game.meta && game.refreshMenu() };
 }

@@ -177,7 +177,7 @@ export function renderPage(o) {
     ],
   };
 
-  const { installTitle, installHelp, signinTitle, signinNote, lang: langLabel, close, signout, ...runtime } = c.ui;
+  const { installTitle, installHelp, signinTitle, signinNote, lang: langLabel, close, signout, forget, ...runtime } = c.ui;
   const data = { lang, name: c.name, ui: { ...runtime, signinTitle, noWebgpu: g['err.webgpu'], start: c.hero.start } };
 
   const head = `<!doctype html>
@@ -411,6 +411,7 @@ ${startBtn()}
 <div id="acct-in" hidden>
 <p id="acct-who"></p>
 <button type="button" class="btn btn-ghost" id="signout">${esc(c.ui.signout)}</button>
+<button type="button" class="btn btn-plain" id="forget">${esc(c.ui.forget)}</button>
 </div>
 <button type="button" class="btn btn-plain" id="acct-close">${esc(c.ui.close)}</button>
 </dialog>

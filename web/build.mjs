@@ -126,7 +126,7 @@ const cspFor = (css) =>
     `script-src 'self' 'wasm-unsafe-eval' ${cspHash(themeJs)} https://accounts.google.com/gsi/client`,
     `style-src 'self' ${cspHash(css)} ${GSI_BUTTON_STYLE} https://accounts.google.com/gsi/style`,
     "style-src-attr 'unsafe-inline'",
-    "img-src 'self' data: https://*.googleusercontent.com",
+    `img-src 'self' ${[3, 4, 5, 6].map((n) => `https://lh${n}.googleusercontent.com`).join(' ')}`, // account pictures
     "connect-src 'self' https://accounts.google.com/gsi/",
     'frame-src https://accounts.google.com/gsi/',
     "worker-src 'self'",
@@ -277,7 +277,7 @@ ${vehicleLines(ge)}
 - Controls: tilt (gyro) steering, touch steering wheel or buttons on phones; keyboard; gamepad.
 - Views: driver's seat with working mirrors, third-person chase camera, top-down view.
 - Languages: Japanese, English, Simplified Chinese, Korean, Vietnamese.
-- Sign-in: optional Google sign-in that only labels progress stored on the device.
+- Sign-in: optional Google sign-in (One Tap) that only labels progress stored on the device. Google's sign-in script is loaded from accounts.google.com once the page is used; nothing else contacts a third party.
 - It is a simulator for learning and fun, not a replacement for real driving lessons.
 
 ## Optional
@@ -367,7 +367,7 @@ ${LANGS.map((l) => `<li><a href="${BASE_PATH}${pagePath(l)}" lang="${copy[l].htm
 
 const files = await listFiles(dist);
 const offline = files.filter(
-  (f) => f.endsWith('index.html') || f.endsWith('.webmanifest') || f.startsWith('assets/') || /^icons\/(icon\.svg|icon-192\.png|favicon-48\.png)$/.test(f) || f === 'img/hero-640.webp',
+  (f) => f.endsWith('index.html') || f.endsWith('.webmanifest') || f.startsWith('assets/') || /^icons\/(icon\.svg|icon-192\.png|favicon-48\.png)$/.test(f) || f === 'img/hero-640.webp' || f === '404.html',
 );
 const precache = offline.map((f) => f.replace(/(^|\/)index\.html$/, '$1') || './');
 let version = createHash('sha256');

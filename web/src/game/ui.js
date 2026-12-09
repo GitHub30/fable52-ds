@@ -609,7 +609,7 @@ export class UI {
     this.userChip.hidden = !u;
     if (u) {
       const kids = [];
-      if (u.picture && /^https:\/\/[a-z0-9-]+\.googleusercontent\.com\//.test(u.picture)) kids.push(h('img', { src: u.picture, alt: '', width: '28', height: '28', referrerpolicy: 'no-referrer' }));
+      if (u.picture) kids.push(h('img', { src: u.picture, alt: '', width: '28', height: '28', referrerpolicy: 'no-referrer' }));
       kids.push(h('span', { text: u.name }));
       this.userChip.replaceChildren(...kids);
     }
