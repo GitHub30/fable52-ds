@@ -1,0 +1,12 @@
+{
+ "key": "bus",
+ "sources": [
+  {
+   "file": "sources/bus.glb"
+  }
+ ],
+ "effort": 4,
+ "origin": {
+  "axle0": -2.95
+ }
+}
