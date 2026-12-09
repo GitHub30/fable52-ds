@@ -1,2 +1,7 @@
 # Video files are kept out of the repository
 *.webm
+
+# Build output
+engine/target/
+node_modules/
+dist/
