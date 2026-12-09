@@ -71,9 +71,8 @@ body {
   margin: 0;
   background: var(--bg);
   color: var(--text);
-  /* The lang attribute already selects the right CJK face; a long list of families only
-     adds font look-ups before first paint. */
-  font: 400 1rem/1.75 system-ui, sans-serif;
+  /* --font is set per language by the build (see FONTS in web/build.mjs). */
+  font: 400 1rem/1.75 var(--font, system-ui, sans-serif);
   overflow-wrap: break-word;
   line-break: strict;
 }

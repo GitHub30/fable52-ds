@@ -25,6 +25,15 @@ const GOOGLE_CLIENT_ID = '628607829305-vaq4a7km6nbpht6jgoll3h6m8t5uhe21.apps.goo
 const REPO_URL = 'https://github.com/GitHub30/fable52-ds';
 const LANGS = ['ja', 'en', 'zh', 'ko', 'vi']; // the first one lives at the site root
 
+// Font stacks. The system font comes first; the named CJK families after it let the browser
+// find the glyphs directly instead of asking the system for a fallback character by
+// character, which is slow before first paint (most of all on Linux).
+const FONTS = {
+  ja: 'system-ui,"Noto Sans CJK JP","Hiragino Sans","Yu Gothic UI",Meiryo,"Noto Sans JP",IPAPGothic,sans-serif',
+  zh: 'system-ui,"Noto Sans CJK SC","PingFang SC","Microsoft YaHei UI","Microsoft YaHei","Noto Sans SC","WenQuanYi Zen Hei",sans-serif',
+  ko: 'system-ui,"Noto Sans CJK KR","Apple SD Gothic Neo","Malgun Gothic","Noto Sans KR",NanumGothic,"WenQuanYi Zen Hei",sans-serif',
+};
+
 const sha = (data, len = 10) => createHash('sha256').update(data).digest('hex').slice(0, len);
 const cspHash = (text) => `'sha256-${createHash('sha256').update(text).digest('base64')}'`;
 const load = async (file) => (await import(pathToFileURL(file).href)).default;
@@ -106,19 +115,20 @@ const outputs = Object.entries(result.metafile.outputs).map(([file, info]) => ({
 const appOut = outputs.find((o) => o.info.entryPoint && o.info.entryPoint.endsWith('site/app.js'));
 const preload = appOut.info.imports.filter((i) => i.kind === 'import-statement').map((i) => path.basename(i.path));
 
-const csp = [
-  "default-src 'self'",
-  `script-src 'self' 'wasm-unsafe-eval' ${cspHash(themeJs)} https://accounts.google.com/gsi/client`,
-  `style-src 'self' ${cspHash(siteCss)} https://accounts.google.com/gsi/style`,
-  "img-src 'self' data: https://*.googleusercontent.com",
-  "connect-src 'self' https://accounts.google.com/gsi/",
-  'frame-src https://accounts.google.com/gsi/',
-  "worker-src 'self'",
-  "manifest-src 'self'",
-  "base-uri 'self'",
-  "form-action 'none'",
-  "object-src 'none'",
-].join('; ');
+const cspFor = (css) =>
+  [
+    "default-src 'self'",
+    `script-src 'self' 'wasm-unsafe-eval' ${cspHash(themeJs)} https://accounts.google.com/gsi/client`,
+    `style-src 'self' ${cspHash(css)} https://accounts.google.com/gsi/style`,
+    "img-src 'self' data: https://*.googleusercontent.com",
+    "connect-src 'self' https://accounts.google.com/gsi/",
+    'frame-src https://accounts.google.com/gsi/',
+    "worker-src 'self'",
+    "manifest-src 'self'",
+    "base-uri 'self'",
+    "form-action 'none'",
+    "object-src 'none'",
+  ].join('; ');
 
 // --- Pages -----------------------------------------------------------------------------------
 
@@ -131,6 +141,7 @@ for (const l of LANGS) {
 
 for (const l of LANGS) {
   const root = l === LANGS[0] ? '' : '../';
+  const css = FONTS[l] ? `:root{--font:${FONTS[l]}}${siteCss}` : siteCss;
   const html = renderPage({
     lang: l,
     c: copy[l],
@@ -141,7 +152,7 @@ for (const l of LANGS) {
     root,
     abs,
     siteUrl: SITE_URL,
-    assets: { app: appOut.file, preload, css: siteCss, themeJs, csp },
+    assets: { app: appOut.file, preload, css, themeJs, csp: cspFor(css) },
   });
   await write(`${pagePath(l)}index.html`, html);
 
