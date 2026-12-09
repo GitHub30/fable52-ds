@@ -1,7 +1,7 @@
 {
  "fire": {
-  "hi": "fire.hi.a6cbfea0fe.bin",
-  "lo": "fire.lo.491aa5a609.bin",
+  "hi": "fire.hi.42e6b3b8eb.bin",
+  "lo": "fire.lo.2b88a854da.bin",
   "sets": [
    {
     "name": "body",
@@ -353,8 +353,8 @@
   ]
  },
  "police": {
-  "hi": "police.hi.4751a9fe73.bin",
-  "lo": "police.lo.1ab34cfbd4.bin",
+  "hi": "police.hi.4b3f82c432.bin",
+  "lo": "police.lo.e924dcf103.bin",
   "sets": [
    {
     "name": "body",

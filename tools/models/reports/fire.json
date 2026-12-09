@@ -814,7 +814,38 @@
    ]
   }
  ],
- "mirrors": [],
+ "mirrors": [
+  {
+   "view": 1,
+   "c": [
+    -1.188,
+    1.53,
+    -2.42
+   ],
+   "w": 0.1,
+   "h": 0.6,
+   "n": [
+    0.375,
+    0,
+    0.927
+   ]
+  },
+  {
+   "view": 2,
+   "c": [
+    1.188,
+    1.53,
+    -2.42
+   ],
+   "w": 0.1,
+   "h": 0.6,
+   "n": [
+    -0.139,
+    0,
+    0.99
+   ]
+  }
+ ],
  "materials": {
   "body/M_Body": 19739,
   "body/M_Details": 147841,
@@ -827,15 +858,28 @@
   "glass/M_lens_red_dark": 152,
   "wheel_f/M_Wheels": 9460,
   "wheel_r/M_Wheels": 9303,
-  "wheel_i/M_Wheels": 9460
+  "wheel_i/M_Wheels": 9460,
+  "body/M_mirror": 4
  },
  "tris": [
-  203447,
-  77302,
-  24915
+  203451,
+  77306,
+  24919
  ],
- "verts": 202651,
+ "verts": 202659,
  "groups": [
+  {
+   "part": "body",
+   "set": -1,
+   "blend": false,
+   "two": false,
+   "verts": 8,
+   "tris": [
+    4,
+    4,
+    4
+   ]
+  },
   {
    "part": "body",
    "set": 0,
@@ -910,8 +954,8 @@
   }
  ],
  "bytes": {
-  "hi": 1805247,
-  "lo": 433671,
-  "total": 3952679
+  "hi": 1805480,
+  "lo": 433840,
+  "total": 3953081
  }
 }

@@ -2,7 +2,7 @@
 
 ブラウザで動く 3D 自動車教習シミュレーターです。エンジンのかけ方から S字・クランク・坂道発進・縦列駐車・修了検定コースまで、教習所の構内コースで練習できます。
 
-A 3D driving school simulator that runs in the browser: start the engine, drive the S-curve and the crank, explore the school grounds on foot, and switch between five vehicles.
+A 3D driving school simulator that runs in the browser: start the engine, drive the S-curve and the crank, explore the school grounds on foot, and switch between nine vehicles.
 
 **Play:** https://github30.github.io/fable52-ds/
 

@@ -6,7 +6,7 @@ export default {
   name: 'Wakaba Drive',
   title: 'Wakaba Drive — Mô phỏng trường dạy lái xe 3D miễn phí trên trình duyệt',
   description:
-    'Trình mô phỏng trường dạy lái xe 3D miễn phí chạy ngay trên trình duyệt. Luyện khởi động máy, đường chữ S, đường gấp khúc, khởi hành ngang dốc và ghép xe ngang trên sân tập kiểu Nhật. Lái bằng cách nghiêng điện thoại, 5 loại xe từ xe hybrid đến xe tải hạng nặng, góc nhìn người lái và góc nhìn thứ ba. Không cần cài đặt.',
+    'Trình mô phỏng trường dạy lái xe 3D miễn phí chạy ngay trên trình duyệt. Luyện khởi động máy, đường chữ S, đường gấp khúc, khởi hành ngang dốc và ghép xe ngang trên sân tập kiểu Nhật. Lái bằng cách nghiêng điện thoại, 9 loại xe từ xe hybrid đến xe cứu hỏa và trực thăng, góc nhìn người lái và góc nhìn thứ ba. Không cần cài đặt.',
   tagline: 'Mô phỏng trường dạy lái xe 3D trên trình duyệt',
   skip: 'Chuyển đến nội dung',
   nav: { label: 'Mục lục trang', features: 'Tính năng', lessons: 'Bài học', vehicles: 'Loại xe', controls: 'Cách điều khiển', faq: 'Câu hỏi thường gặp' },
@@ -18,7 +18,7 @@ export default {
     note: 'Mở toàn màn hình ở chế độ ngang (cần trình duyệt hỗ trợ WebGPU)',
     noscript: 'Cần bật JavaScript để chạy trình mô phỏng.',
     install: 'Cài đặt như ứng dụng',
-    badges: ['10 bài học', '5 loại xe', 'Góc nhìn người lái & thứ ba', 'Lái bằng cách nghiêng máy'],
+    badges: ['10 bài học', '9 loại xe', 'Góc nhìn người lái & thứ ba', 'Lái bằng cách nghiêng máy'],
     alt: 'Chiếc xe hybrid màu đỏ đang chạy qua đường chữ S của sân tập lái, hai bên là các cọc sọc đỏ trắng',
   },
   features: {
@@ -29,7 +29,7 @@ export default {
       ['route', 'Luyện chữ S và gấp khúc thoải mái', 'Hệ thống phát hiện bánh xe ra khỏi đường và va cọc, trừ dần từ 100 điểm. Xem lái mẫu để nắm đường đi rồi tự mình thử sức.'],
       ['walk', 'Khám phá sân tập', 'Chế độ lái tự do không chấm điểm. Bạn có thể xuống xe, đi bộ quanh sân và lên một chiếc xe khác đang đỗ.'],
       ['phone', 'Nghiêng điện thoại để đánh lái', 'Chọn lái bằng cách nghiêng máy (cảm biến nghiêng), vô lăng cảm ứng hoặc nút trái/phải. Hỗ trợ cả bàn phím và tay cầm chơi game.'],
-      ['truck', 'Từ xe con đến xe tải hạng nặng', 'Xe hybrid 5 cửa, xe kei, xe tải hạng trung, xe tải hạng nặng và xe buýt lớn. Cảm nhận sự khác biệt về độ lệch bánh sau và phần đuôi xe.'],
+      ['truck', 'Từ xe con đến xe tải hạng nặng', 'Xe con, minivan, xe tải và xe buýt, cùng xe tuần tra, xe cứu hỏa và trực thăng vận tải. Cảm nhận sự khác biệt về độ lệch bánh sau và phần đuôi xe.'],
       ['eye', 'Góc nhìn người lái và góc nhìn thứ ba', 'Chuyển đổi chỉ bằng một chạm giữa ghế lái có gương chiếu hậu hoạt động, camera bám theo phía sau xe và góc nhìn từ trên xuống.'],
     ],
   },
@@ -54,7 +54,7 @@ export default {
     lead: 'Bài học đầu tiên, “{lesson}”, hướng dẫn bạn lần lượt {n} bước sau.',
   },
   vehicles: {
-    title: '5 loại xe để lựa chọn',
+    title: '9 loại xe để lựa chọn',
     lead: 'Kích thước thân xe, chiều dài cơ sở và vị trí ghế lái khác nhau nên cùng một sân tập nhưng cách đánh lái sẽ khác. Bạn cũng có thể đổi màu sơn.',
   },
   controls: {
@@ -100,7 +100,7 @@ export default {
       ['Có miễn phí không? Có cần cài đặt hay đăng ký không?', 'Hoàn toàn miễn phí, không cần cài đặt và không cần tài khoản. Chỉ cần mở trang và nhấn “Bắt đầu bài học”. Nếu thêm vào màn hình chính, trò chơi sẽ mở toàn màn hình như một ứng dụng và chạy được cả khi không có mạng.'],
       ['Có thể luyện những bài nào?', 'Khởi động máy và xuất phát, chạy vòng ngoài, đường chữ S, đường gấp khúc, khởi hành ngang dốc, qua đường sắt, đèn tín hiệu và rẽ, ghép xe dọc (lùi chuồng), ghép xe ngang và bài thi tổng hợp: tổng cộng 10 bài, cùng chế độ lái tự do không chấm điểm.'],
       ['Có chơi được trên điện thoại không?', 'Có. Trên điện thoại hỗ trợ WebGPU, bạn đánh lái bằng cách nghiêng máy, hoặc chuyển sang vô lăng cảm ứng hay nút trái/phải. Khi bắt đầu, trò chơi tự chuyển sang toàn màn hình ở chế độ ngang (trên iPhone, hãy thêm vào Màn hình chính rồi mở từ đó để có toàn màn hình).'],
-      ['Có thể lái những loại xe nào?', 'Có 5 loại: xe hybrid 5 cửa, xe kei, xe tải hạng trung, xe tải hạng nặng và xe buýt lớn. Mỗi xe có kích thước và bán kính quay vòng riêng, và bạn có thể đổi màu sơn.'],
+      ['Có thể lái những loại xe nào?', 'Có 9 loại: xe hybrid 5 cửa, xe kei, minivan, xe tải hạng trung, xe tải hạng nặng, xe buýt lớn, xe tuần tra, xe cứu hỏa và trực thăng vận tải CH-47J. Mỗi xe có kích thước và bán kính quay vòng riêng. Xe tuần tra và xe cứu hỏa có đèn ưu tiên và còi hụ; trực thăng cất cánh từ bãi đáp ở chế độ lái tự do.'],
       ['Đăng nhập Google dùng để làm gì?', 'Khi đăng nhập, tiến độ học và điểm cao nhất được lưu riêng cho từng tài khoản. Dữ liệu chỉ nằm trên thiết bị của bạn và không được gửi lên máy chủ. Không đăng nhập vẫn dùng được mọi tính năng.'],
       ['Trò chơi có giúp tôi thi bằng lái thật không?', 'Trò chơi giúp bạn hình dung quy trình và làm quen với kích thước xe, nhưng không thay thế được việc học lái thực tế và học lý thuyết. Luật giao thông trong game theo quy tắc đi bên trái của Nhật Bản. Khi lái xe thật, hãy luôn tuân theo hướng dẫn của giáo viên và pháp luật.'],
       ['Nếu trò chơi không chạy thì sao?', 'Hãy dùng trình duyệt mới nhất có hỗ trợ WebGPU như Chrome, Edge hoặc Safari. Nếu chạy chậm, hãy đặt Đồ họa thành “Nhẹ” trong phần cài đặt.'],
