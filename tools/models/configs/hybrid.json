@@ -1,0 +1,12 @@
+{
+ "key": "hybrid",
+ "sources": [
+  {
+   "file": "sources/hybrid.glb"
+  }
+ ],
+ "effort": 4,
+ "origin": {
+  "axle0": -1.375
+ }
+}

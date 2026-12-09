@@ -1,0 +1,12 @@
+{
+ "key": "minivan",
+ "sources": [
+  {
+   "file": "sources/minivan.glb"
+  }
+ ],
+ "effort": 4,
+ "origin": {
+  "axle0": -1.5
+ }
+}

@@ -1,0 +1,29 @@
+"""Debug: draw the named faces (lifted to 3D) over the reference views."""
+import sys, numpy as np
+sys.path.insert(0, '/tmp/claude-0/s/965921153915/scratchpad/models/hybrid/build')
+import bpy, surf, core, body, overlay as ov
+from PIL import Image, ImageDraw
+import colorsys
+sk = core.Skin()
+C, named, rest = body.build_faces(sk)
+polys = {}
+for i, (name, f) in enumerate(named.items()):
+    ring = np.asarray(f.exterior.coords)
+    us = np.clip(sk.unchart(ring), 0, 1)
+    polys[name] = sk.P(us)
+for view in ('side', 'top', 'front', 'rear'):
+    im = Image.open(ov.R + ov.cal[view]['file']).convert('RGB'); d = ImageDraw.Draw(im)
+    for i, (name, P) in enumerate(polys.items()):
+        col = tuple(int(255 * c) for c in colorsys.hsv_to_rgb((i * 0.37) % 1, 1, 0.9))
+        N = sk.N(np.clip(sk.unchart(np.asarray(named[name].exterior.coords)), 0, 1))
+        ax = {'side': 1, 'top': 2, 'front': 0, 'rear': 0}[view]; sgn = -1 if view == 'rear' else 1
+        vis = N[:, ax] * sgn > -0.05
+        q = ov.to_px(view, P)
+        for k in range(len(q) - 1):
+            if vis[k] and vis[k + 1]: d.line([tuple(q[k]), tuple(q[k + 1])], fill=col, width=3)
+        if view in ('front', 'rear', 'top'):
+            q2 = ov.to_px(view, P * np.array([1, -1, 1]))
+            for k in range(len(q2) - 1):
+                if vis[k] and vis[k + 1]: d.line([tuple(q2[k]), tuple(q2[k + 1])], fill=col, width=2)
+    im.thumbnail((1500, 1500)); im.save(ov.OUT + f'faces_{view}.jpg', quality=85)
+print('ok')
