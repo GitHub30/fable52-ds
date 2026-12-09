@@ -72,7 +72,7 @@ pub extern "C" fn meta_len() -> u32 {
 
 // --- Per frame.
 #[no_mangle]
-pub extern "C" fn set_input(steer: f32, throttle: f32, brake: f32, walk_f: f32, walk_s: f32, run: f32) {
+pub extern "C" fn set_input(steer: f32, throttle: f32, brake: f32, walk_f: f32, walk_s: f32, run: f32, lift: f32) {
     let ok = |v: f32, lo: f32, hi: f32| if v.is_finite() { v.clamp(lo, hi) } else { 0.0 };
     game().input = game::Input {
         steer: ok(steer, -1.0, 1.0),
@@ -81,6 +81,7 @@ pub extern "C" fn set_input(steer: f32, throttle: f32, brake: f32, walk_f: f32, 
         walk_f: ok(walk_f, -1.0, 1.0),
         walk_s: ok(walk_s, -1.0, 1.0),
         run: ok(run, 0.0, 1.0),
+        lift: ok(lift, -1.0, 1.0),
     };
 }
 #[no_mangle]

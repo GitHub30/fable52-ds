@@ -4,6 +4,8 @@
 import { SCENE_WGSL, SHADOW_WGSL, SKY_WGSL } from './shaders.js';
 import { paintAtlas, uploadWithMips } from './atlas.js';
 import { HUD } from './engine.js';
+import { MODEL_SHADOW_WGSL, MODEL_WGSL } from './model_shaders.js';
+import { MODEL_VERTEX_LAYOUT, Models } from './models.js';
 
 const SHADOW_SIZE = 2048;
 const MIRROR_W = 1024;
@@ -15,6 +17,13 @@ const PASS_SHADOW = 4;
 const TWO_SIDED = 8;
 const BLEND = 16;
 const GUIDE = 32;
+const COCKPIT = 64;
+// Camera distance (for a car-sized vehicle) up to which each level of detail is used, by quality.
+const LOD_RANGE = [
+  [7, 24],
+  [14, 42],
+  [22, 60],
+];
 
 const VERTEX_LAYOUT = {
   arrayStride: 32,
@@ -34,7 +43,7 @@ export class Renderer {
   /**
    * @param {HTMLCanvasElement} canvas
    * @param {Awaited<ReturnType<import('./engine.js').loadEngine>>} engine
-   * @param {{ quality?: number, onLost?: (info: GPUDeviceLostInfo) => void }} [opts]
+   * @param {{ quality?: number, modelsUrl?: string, onLost?: (info: GPUDeviceLostInfo) => void }} [opts]
    */
   static async create(canvas, engine, opts = {}) {
     if (!webgpuSupported()) throw new Error('webgpu-unsupported');
@@ -53,6 +62,7 @@ export class Renderer {
     this.engine = engine;
     this.device = device;
     this.quality = opts.quality ?? 1;
+    this.modelsUrl = opts.modelsUrl || '';
     this.scale = 1;
     this.lost = false;
     this.frameMs = 16;
@@ -144,6 +154,15 @@ export class Renderer {
       entries: [{ binding: 0, visibility: VF, buffer: { type: 'read-only-storage' } }],
     });
     this.l1 = l1;
+    const tex = { visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: 'float' } };
+    const l2 = device.createBindGroupLayout({
+      entries: [
+        { binding: 0, ...tex },
+        { binding: 1, ...tex },
+        { binding: 2, ...tex },
+        { binding: 3, visibility: GPUShaderStage.FRAGMENT, sampler: { type: 'filtering' } },
+      ],
+    });
     const sceneBG = (slot, mirror) =>
       device.createBindGroup({
         layout: l0Scene,
@@ -170,6 +189,9 @@ export class Renderer {
     const shadow = device.createShaderModule({ code: SHADOW_WGSL });
     const layoutScene = device.createPipelineLayout({ bindGroupLayouts: [l0Scene, l1] });
     const layoutShadow = device.createPipelineLayout({ bindGroupLayouts: [l0Shadow, l1] });
+    const model = device.createShaderModule({ code: MODEL_WGSL });
+    const modelShadow = device.createShaderModule({ code: MODEL_SHADOW_WGSL });
+    const layoutModel = device.createPipelineLayout({ bindGroupLayouts: [l0Scene, l1, l2] });
     const alpha = {
       color: { srcFactor: 'src-alpha', dstFactor: 'one-minus-src-alpha' },
       alpha: { srcFactor: 'one', dstFactor: 'one-minus-src-alpha' },
@@ -183,6 +205,15 @@ export class Renderer {
         depthStencil: { format: 'depth32float', depthWriteEnabled: depthWrite, depthCompare: 'greater' },
         multisample: { count: samples },
       });
+    const modelPipe = (format, samples, cull, blend) =>
+      device.createRenderPipelineAsync({
+        layout: layoutModel,
+        vertex: { module: model, entryPoint: 'vs', buffers: [MODEL_VERTEX_LAYOUT] },
+        fragment: { module: model, entryPoint: 'fs', targets: [{ format, blend: blend ? alpha : undefined }] },
+        primitive: { topology: 'triangle-list', cullMode: cull, frontFace: 'ccw' },
+        depthStencil: { format: 'depth32float', depthWriteEnabled: !blend, depthCompare: 'greater' },
+        multisample: { count: samples },
+      });
     const skyPipe = (format, samples) =>
       device.createRenderPipelineAsync({
         layout: layoutScene,
@@ -193,32 +224,50 @@ export class Renderer {
         multisample: { count: samples },
       });
     const set = async (format, samples) => {
-      const [opaque, two, blend, guide, skyP] = await Promise.all([
+      const [opaque, two, blend, guide, skyP, mOpaque, mTwo, mBlend] = await Promise.all([
         scenePipe(format, samples, 'back', false, true),
         scenePipe(format, samples, 'none', false, true),
         scenePipe(format, samples, 'none', true, false),
         scenePipe(format, samples, 'none', true, false),
         skyPipe(format, samples),
+        modelPipe(format, samples, 'back', false),
+        modelPipe(format, samples, 'none', false),
+        modelPipe(format, samples, 'none', true),
       ]);
-      return { opaque, two, blend, guide, sky: skyP };
+      return { opaque, two, blend, guide, sky: skyP, model: { opaque: mOpaque, two: mTwo, blend: mBlend } };
     };
-    const [main, mirror, shadowPipe] = await Promise.all([
+    const shadowState = {
+      primitive: { topology: 'triangle-list', cullMode: 'none' },
+      depthStencil: { format: 'depth32float', depthWriteEnabled: true, depthCompare: 'less', depthBias: 2, depthBiasSlopeScale: 2.5 },
+    };
+    const [main, mirror, shadowPipe, mShadow] = await Promise.all([
       set(this.viewFormat, this.samples),
       set('rgba8unorm-srgb', 1),
       device.createRenderPipelineAsync({
         layout: layoutShadow,
         vertex: { module: shadow, entryPoint: 'vs', buffers: [VERTEX_LAYOUT] },
-        primitive: { topology: 'triangle-list', cullMode: 'none' },
-        depthStencil: {
-          format: 'depth32float',
-          depthWriteEnabled: true,
-          depthCompare: 'less',
-          depthBias: 2,
-          depthBiasSlopeScale: 2.5,
-        },
+        ...shadowState,
+      }),
+      device.createRenderPipelineAsync({
+        layout: layoutShadow,
+        vertex: { module: modelShadow, entryPoint: 'vs', buffers: [MODEL_VERTEX_LAYOUT] },
+        ...shadowState,
       }),
     ]);
-    this.pipes = { main, mirror, shadow: shadowPipe };
+    this.pipes = {
+      main,
+      mirror,
+      shadow: { opaque: shadowPipe, two: shadowPipe, model: { opaque: mShadow, two: mShadow, blend: null } },
+    };
+    const mesh = engine.meta.mesh || { vehicles: 0, slots: 1 };
+    this.vehBase = mesh.vehicles;
+    this.vehSlots = mesh.slots;
+    this.vehCount = engine.meta.vehicles.length;
+    this.vehDist = new Float32Array(this.vehCount).fill(1e9);
+    this.vehOwn = new Uint8Array(this.vehCount);
+    this.vehScale = engine.meta.vehicles.map((v) => Math.max(1, (v.len || 4.6) / 4.6));
+    this.models = new Models(device, engine.meta, this.modelsUrl, this.quality, l2);
+    this.frames = 0;
     this.resize();
   }
 
@@ -293,26 +342,96 @@ export class Renderer {
     }
   }
 
-  drawList(pass, draws, mask, pipes, blendPhase) {
+  /** Camera distance and seat state per vehicle, and what the model loader should fetch. */
+  survey(draws, inst, globals, hud) {
+    const n = this.engine.meta.sizes.inst;
+    this.vehDist.fill(1e9);
+    this.vehOwn.fill(0);
+    for (let i = 0; i < draws.length; i += 4) {
+      const rel = draws[i] - this.vehBase;
+      if (rel < 0 || rel % this.vehSlots !== 0) continue;
+      const vi = rel / this.vehSlots;
+      if (vi >= this.vehCount) continue;
+      const k = draws[i + 1] * n;
+      // Camera position follows three matrices in the uniforms of the main view.
+      this.vehDist[vi] = Math.hypot(inst[k + 12] - globals[48], inst[k + 13] - globals[49], inst[k + 14] - globals[50]);
+      this.vehOwn[vi] = draws[i + 3] & COCKPIT ? 1 : 0;
+    }
+    if (this.frames++ % 20 === 0) this.models.plan(Math.round(hud[HUD.VEHICLE]), this.vehDist);
+  }
+
+  /** Level of detail for a vehicle in a view: 0 main, 1 mirror, 2 shadow. */
+  lod(vi, view) {
+    if (this.vehOwn[vi]) return view === 0 ? 0 : 1;
+    const d = this.vehDist[vi] / this.vehScale[vi];
+    const [a, b] = LOD_RANGE[this.quality] ?? LOD_RANGE[1];
+    const l = d < a ? 0 : d < b ? 1 : 2;
+    return view === 0 ? l : Math.max(1, l + (view === 1 ? 1 : 0));
+  }
+
+  /**
+   * @param {GPURenderPassEncoder} pass
+   * @param {Uint32Array} draws mesh, first instance, count, flags
+   * @param {number} mask pass bit
+   * @param {object} pipes pipelines of this view
+   * @param {boolean} blendPhase transparent surfaces follow all opaque ones
+   * @param {number} view 0 main, 1 mirror, 2 shadow
+   */
+  drawList(pass, draws, mask, pipes, blendPhase, view) {
     const m = this.meshes;
     let current = null;
+    let own = true; // the engine's buffers are bound
     for (let i = 0; i < draws.length; i += 4) {
       const flags = draws[i + 3];
       if (!(flags & mask)) continue;
+      const rel = draws[i] - this.vehBase;
+      const vi = rel >= 0 ? Math.floor(rel / this.vehSlots) : -1;
+      const model = vi >= 0 && vi < this.vehCount ? this.models.get(vi) : null;
+      if (model) {
+        // A detailed model takes the place of the procedural part; it sorts its own surfaces
+        // into opaque and transparent ones.
+        const lod = this.lod(vi, view);
+        for (const g of model.parts[rel % this.vehSlots]) {
+          if (g.blend !== blendPhase) continue;
+          const p = g.blend ? pipes.model.blend : g.two ? pipes.model.two : pipes.model.opaque;
+          if (!p) continue;
+          if (own || current !== model) {
+            pass.setVertexBuffer(0, model.vbuf);
+            pass.setIndexBuffer(model.ibuf, 'uint32');
+            own = false;
+            current = model;
+          }
+          pass.setPipeline(p);
+          if (view !== 2) pass.setBindGroup(2, model.sets[g.set] || model.sets[0]);
+          const [first, count] = g.lods[Math.min(lod, g.lods.length - 1)];
+          pass.drawIndexed(count, draws[i + 2], first, g.base, draws[i + 1]);
+        }
+        continue;
+      }
       const isBlend = (flags & BLEND) !== 0;
       if (isBlend !== blendPhase) continue;
       let p;
-      if (!pipes) p = null;
-      else if (flags & GUIDE) p = pipes.guide;
+      if (flags & GUIDE) p = pipes.guide;
       else if (isBlend) p = pipes.blend;
       else if (flags & TWO_SIDED) p = pipes.two;
       else p = pipes.opaque;
-      if (p && p !== current) {
+      if (!p) continue;
+      if (!own) {
+        pass.setVertexBuffer(0, this.vbuf);
+        pass.setIndexBuffer(this.ibuf, 'uint32');
+        own = true;
+        current = null;
+      }
+      if (p !== current) {
         pass.setPipeline(p);
         current = p;
       }
       const k = draws[i] * 4;
       pass.drawIndexed(m[k + 1], draws[i + 2], m[k], m[k + 2], draws[i + 1]);
+    }
+    if (!own) {
+      pass.setVertexBuffer(0, this.vbuf);
+      pass.setIndexBuffer(this.ibuf, 'uint32');
     }
   }
 
@@ -335,6 +454,7 @@ export class Renderer {
     if (inst.length) device.queue.writeBuffer(this.instBuf, 0, inst);
     const draws = engine.draws();
     const hud = engine.hud();
+    this.survey(draws, inst, globals, hud);
     const enc = device.createCommandEncoder();
 
     // --- Shadow map.
@@ -343,12 +463,11 @@ export class Renderer {
         colorAttachments: [],
         depthStencilAttachment: { view: this.shadowView, depthClearValue: 1, depthLoadOp: 'clear', depthStoreOp: 'store' },
       });
-      pass.setPipeline(this.pipes.shadow);
       pass.setBindGroup(0, this.bgShadow);
       pass.setBindGroup(1, this.bgInst);
       pass.setVertexBuffer(0, this.vbuf);
       pass.setIndexBuffer(this.ibuf, 'uint32');
-      this.drawList(pass, draws, PASS_SHADOW, null, false);
+      this.drawList(pass, draws, PASS_SHADOW, this.pipes.shadow, false, 2);
       pass.end();
     }
 
@@ -373,8 +492,8 @@ export class Renderer {
         pass.setBindGroup(0, this.bgMirror[k]);
         pass.setPipeline(this.pipes.mirror.sky);
         pass.draw(3);
-        this.drawList(pass, draws, PASS_MIRROR, this.pipes.mirror, false);
-        this.drawList(pass, draws, PASS_MIRROR, this.pipes.mirror, true);
+        this.drawList(pass, draws, PASS_MIRROR, this.pipes.mirror, false, 1);
+        this.drawList(pass, draws, PASS_MIRROR, this.pipes.mirror, true, 1);
       }
       pass.end();
     }
@@ -396,8 +515,8 @@ export class Renderer {
       pass.setIndexBuffer(this.ibuf, 'uint32');
       pass.setPipeline(this.pipes.main.sky);
       pass.draw(3);
-      this.drawList(pass, draws, PASS_MAIN, this.pipes.main, false);
-      this.drawList(pass, draws, PASS_MAIN, this.pipes.main, true);
+      this.drawList(pass, draws, PASS_MAIN, this.pipes.main, false, 0);
+      this.drawList(pass, draws, PASS_MAIN, this.pipes.main, true, 0);
       pass.end();
     }
     device.queue.submit([enc.finish()]);
@@ -406,6 +525,7 @@ export class Renderer {
   destroy() {
     this.closing = true;
     this.lost = true;
+    this.models?.destroy();
     for (const t of [this.shadowTex, this.mirrorTex, this.mirrorDepth, this.dummyTex, this.atlasTex, this.depthTex, this.msaaTex]) t?.destroy();
     for (const b of [this.vbuf, this.ibuf, this.ubuf, this.instBuf]) b?.destroy();
     this.device.destroy();

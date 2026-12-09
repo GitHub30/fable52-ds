@@ -1,0 +1,815 @@
+{
+ "fire": {
+  "hi": "fire.hi.a6cbfea0fe.bin",
+  "lo": "fire.lo.491aa5a609.bin",
+  "sets": [
+   {
+    "name": "body",
+    "a": [
+     [
+      2048,
+      2048,
+      "fire.0a0.5f323b778d.avif"
+     ],
+     [
+      1024,
+      1024,
+      "fire.0a1.1ceb5d88b8.avif"
+     ],
+     [
+      512,
+      512,
+      "fire.0a2.0fb348d64c.avif"
+     ],
+     [
+      256,
+      256,
+      "fire.0a3.389169429f.avif"
+     ]
+    ],
+    "b": [
+     [
+      1024,
+      1024,
+      "fire.0b0.1b4d29ed5c.avif"
+     ],
+     [
+      512,
+      512,
+      "fire.0b1.e2bb0e3de6.avif"
+     ],
+     [
+      256,
+      256,
+      "fire.0b2.2bc1d0e1f8.avif"
+     ]
+    ],
+    "c": [
+     [
+      1024,
+      1024,
+      "fire.0c0.0a2a894128.avif"
+     ],
+     [
+      512,
+      512,
+      "fire.0c1.1a4383924a.avif"
+     ],
+     [
+      256,
+      256,
+      "fire.0c2.0a6b086ebe.avif"
+     ]
+    ]
+   },
+   {
+    "name": "details",
+    "a": [
+     [
+      2048,
+      2048,
+      "fire.1a0.dbc9ca4f52.avif"
+     ],
+     [
+      1024,
+      1024,
+      "fire.1a1.e9ae4651fe.avif"
+     ],
+     [
+      512,
+      512,
+      "fire.1a2.6763d87e9e.avif"
+     ],
+     [
+      256,
+      256,
+      "fire.1a3.972576062e.avif"
+     ]
+    ],
+    "b": [
+     [
+      1024,
+      1024,
+      "fire.1b0.d0b91b7b8a.avif"
+     ],
+     [
+      512,
+      512,
+      "fire.1b1.4ec6d901ef.avif"
+     ],
+     [
+      256,
+      256,
+      "fire.1b2.06445e7bee.avif"
+     ]
+    ],
+    "c": [
+     [
+      1024,
+      1024,
+      "fire.1c0.5ecdf443f8.avif"
+     ],
+     [
+      512,
+      512,
+      "fire.1c1.1411d98448.avif"
+     ],
+     [
+      256,
+      256,
+      "fire.1c2.d2adb1c229.avif"
+     ]
+    ]
+   },
+   {
+    "name": "wheels",
+    "a": [
+     [
+      1024,
+      1024,
+      "fire.2a0.e09044776e.avif"
+     ],
+     [
+      512,
+      512,
+      "fire.2a1.3b665fb652.avif"
+     ],
+     [
+      256,
+      256,
+      "fire.2a2.0fba238b52.avif"
+     ]
+    ],
+    "b": [
+     [
+      1024,
+      1024,
+      "fire.2b0.3f828a420b.avif"
+     ],
+     [
+      512,
+      512,
+      "fire.2b1.df0d04d2b2.avif"
+     ],
+     [
+      256,
+      256,
+      "fire.2b2.7743262425.avif"
+     ]
+    ],
+    "c": [
+     [
+      1024,
+      1024,
+      "fire.2c0.2cd2fc6bba.avif"
+     ],
+     [
+      512,
+      512,
+      "fire.2c1.f88f9b99b2.avif"
+     ],
+     [
+      256,
+      256,
+      "fire.2c2.cb7ad10eaf.avif"
+     ]
+    ]
+   }
+  ]
+ },
+ "heli": {
+  "hi": "heli.hi.d84737678b.bin",
+  "lo": "heli.lo.3621b4bcb6.bin",
+  "sets": [
+   {
+    "name": "fuselage",
+    "a": [
+     [
+      2048,
+      512,
+      "heli.0a0.74dfaf2cd0.avif"
+     ],
+     [
+      1024,
+      256,
+      "heli.0a1.5b35178354.avif"
+     ],
+     [
+      512,
+      128,
+      "heli.0a2.f2cbe0224b.avif"
+     ],
+     [
+      256,
+      64,
+      "heli.0a3.ef839f9d7b.avif"
+     ]
+    ],
+    "b": [
+     [
+      2048,
+      512,
+      "heli.0b0.2eccfb8e83.avif"
+     ],
+     [
+      1024,
+      256,
+      "heli.0b1.3c65c9d7af.avif"
+     ],
+     [
+      512,
+      128,
+      "heli.0b2.25dd4cfd2d.avif"
+     ],
+     [
+      256,
+      64,
+      "heli.0b3.34dc6297ed.avif"
+     ]
+    ],
+    "c": [
+     [
+      2048,
+      512,
+      "heli.0c0.b72054d287.avif"
+     ],
+     [
+      1024,
+      256,
+      "heli.0c1.543ef3c760.avif"
+     ],
+     [
+      512,
+      128,
+      "heli.0c2.3971a531b5.avif"
+     ],
+     [
+      256,
+      64,
+      "heli.0c3.957cb51495.avif"
+     ]
+    ]
+   },
+   {
+    "name": "pods",
+    "a": [
+     [
+      2048,
+      512,
+      "heli.1a0.b628c4f6af.avif"
+     ],
+     [
+      1024,
+      256,
+      "heli.1a1.51dd9691c3.avif"
+     ],
+     [
+      512,
+      128,
+      "heli.1a2.df2b32824c.avif"
+     ],
+     [
+      256,
+      64,
+      "heli.1a3.ad1cd79cb1.avif"
+     ]
+    ],
+    "b": [],
+    "c": []
+   },
+   {
+    "name": "pylons",
+    "a": [
+     [
+      2048,
+      1024,
+      "heli.2a0.0ca6122516.avif"
+     ],
+     [
+      1024,
+      512,
+      "heli.2a1.81d0eb9e00.avif"
+     ],
+     [
+      512,
+      256,
+      "heli.2a2.089997731d.avif"
+     ],
+     [
+      256,
+      128,
+      "heli.2a3.a2a1d0332f.avif"
+     ]
+    ],
+    "b": [],
+    "c": []
+   },
+   {
+    "name": "radome",
+    "a": [
+     [
+      256,
+      256,
+      "heli.3a0.cb1e62fe5b.avif"
+     ]
+    ],
+    "b": [],
+    "c": []
+   },
+   {
+    "name": "screen",
+    "a": [
+     [
+      256,
+      256,
+      "heli.4a0.8a264ae537.avif"
+     ]
+    ],
+    "b": [],
+    "c": []
+   },
+   {
+    "name": "blade",
+    "a": [
+     [
+      64,
+      1024,
+      "heli.5a0.d468d50442.avif"
+     ],
+     [
+      32,
+      512,
+      "heli.5a1.a745e31438.avif"
+     ],
+     [
+      16,
+      256,
+      "heli.5a2.dbf3bae159.avif"
+     ]
+    ],
+    "b": [],
+    "c": []
+   }
+  ]
+ },
+ "police": {
+  "hi": "police.hi.4751a9fe73.bin",
+  "lo": "police.lo.1ab34cfbd4.bin",
+  "sets": [
+   {
+    "name": "body",
+    "a": [
+     [
+      2048,
+      2048,
+      "police.0a0.3dadf81069.avif"
+     ],
+     [
+      1024,
+      1024,
+      "police.0a1.58b436e333.avif"
+     ],
+     [
+      512,
+      512,
+      "police.0a2.d71f4d1d49.avif"
+     ],
+     [
+      256,
+      256,
+      "police.0a3.a8b404c384.avif"
+     ]
+    ],
+    "b": [
+     [
+      1024,
+      1024,
+      "police.0b0.8c3616133e.avif"
+     ],
+     [
+      512,
+      512,
+      "police.0b1.db08cce321.avif"
+     ],
+     [
+      256,
+      256,
+      "police.0b2.1c57b2169a.avif"
+     ]
+    ],
+    "c": [
+     [
+      1024,
+      1024,
+      "police.0c0.9b65bcf9a1.avif"
+     ],
+     [
+      512,
+      512,
+      "police.0c1.198cd7cbd8.avif"
+     ],
+     [
+      256,
+      256,
+      "police.0c2.39d06044f0.avif"
+     ]
+    ]
+   },
+   {
+    "name": "details",
+    "a": [
+     [
+      2048,
+      2048,
+      "police.1a0.622df3ac9d.avif"
+     ],
+     [
+      1024,
+      1024,
+      "police.1a1.40dbd5e8a4.avif"
+     ],
+     [
+      512,
+      512,
+      "police.1a2.e659861f5f.avif"
+     ],
+     [
+      256,
+      256,
+      "police.1a3.a28dc660e3.avif"
+     ]
+    ],
+    "b": [
+     [
+      1024,
+      1024,
+      "police.1b0.43fa2d6515.avif"
+     ],
+     [
+      512,
+      512,
+      "police.1b1.77258ce6ab.avif"
+     ],
+     [
+      256,
+      256,
+      "police.1b2.c504f71ae4.avif"
+     ]
+    ],
+    "c": [
+     [
+      1024,
+      1024,
+      "police.1c0.1bd0e7422f.avif"
+     ],
+     [
+      512,
+      512,
+      "police.1c1.edd02e5e6c.avif"
+     ],
+     [
+      256,
+      256,
+      "police.1c2.bead9f2d54.avif"
+     ]
+    ]
+   },
+   {
+    "name": "wheels",
+    "a": [
+     [
+      1024,
+      1024,
+      "police.2a0.2d497732bb.avif"
+     ],
+     [
+      512,
+      512,
+      "police.2a1.6c08d80d6e.avif"
+     ],
+     [
+      256,
+      256,
+      "police.2a2.6918160279.avif"
+     ]
+    ],
+    "b": [
+     [
+      1024,
+      1024,
+      "police.2b0.b82b59b4c8.avif"
+     ],
+     [
+      512,
+      512,
+      "police.2b1.4a1b1ed1ed.avif"
+     ],
+     [
+      256,
+      256,
+      "police.2b2.7ef591f7d0.avif"
+     ]
+    ],
+    "c": [
+     [
+      1024,
+      1024,
+      "police.2c0.d53f14e43c.avif"
+     ],
+     [
+      512,
+      512,
+      "police.2c1.d191a420d7.avif"
+     ],
+     [
+      256,
+      256,
+      "police.2c2.f29965c9a9.avif"
+     ]
+    ]
+   }
+  ]
+ },
+ "truck_l": {
+  "hi": "truck_l.hi.3046917fbf.bin",
+  "lo": "truck_l.lo.81d38b7a10.bin",
+  "sets": [
+   {
+    "name": "paint",
+    "a": [
+     [
+      2048,
+      2048,
+      "truck_l.0a0.093c8d6c3b.avif"
+     ],
+     [
+      1024,
+      1024,
+      "truck_l.0a1.1331c37d67.avif"
+     ],
+     [
+      512,
+      512,
+      "truck_l.0a2.62ba77e07a.avif"
+     ],
+     [
+      256,
+      256,
+      "truck_l.0a3.35ddf2c39c.avif"
+     ]
+    ],
+    "b": [
+     [
+      2048,
+      2048,
+      "truck_l.0b0.327e2636fe.avif"
+     ],
+     [
+      1024,
+      1024,
+      "truck_l.0b1.576861b245.avif"
+     ],
+     [
+      512,
+      512,
+      "truck_l.0b2.069e9db70a.avif"
+     ],
+     [
+      256,
+      256,
+      "truck_l.0b3.278815081d.avif"
+     ]
+    ],
+    "c": [
+     [
+      2048,
+      2048,
+      "truck_l.0c0.57ee2aaf4c.avif"
+     ],
+     [
+      1024,
+      1024,
+      "truck_l.0c1.d87039afa1.avif"
+     ],
+     [
+      512,
+      512,
+      "truck_l.0c2.d2dc1f6d96.avif"
+     ],
+     [
+      256,
+      256,
+      "truck_l.0c3.1a6f31dbeb.avif"
+     ]
+    ]
+   },
+   {
+    "name": "details",
+    "a": [
+     [
+      2048,
+      2048,
+      "truck_l.1a0.f02f872048.avif"
+     ],
+     [
+      1024,
+      1024,
+      "truck_l.1a1.fdc7b0c81f.avif"
+     ],
+     [
+      512,
+      512,
+      "truck_l.1a2.9fecbf5c7f.avif"
+     ],
+     [
+      256,
+      256,
+      "truck_l.1a3.fa98803735.avif"
+     ]
+    ],
+    "b": [
+     [
+      2048,
+      2048,
+      "truck_l.1b0.c7046d42c3.avif"
+     ],
+     [
+      1024,
+      1024,
+      "truck_l.1b1.005fa86be6.avif"
+     ],
+     [
+      512,
+      512,
+      "truck_l.1b2.cb548043ce.avif"
+     ],
+     [
+      256,
+      256,
+      "truck_l.1b3.b52538231a.avif"
+     ]
+    ],
+    "c": [
+     [
+      2048,
+      2048,
+      "truck_l.1c0.41d7fa6f1c.avif"
+     ],
+     [
+      1024,
+      1024,
+      "truck_l.1c1.cf9c6e807b.avif"
+     ],
+     [
+      512,
+      512,
+      "truck_l.1c2.743cbeb137.avif"
+     ],
+     [
+      256,
+      256,
+      "truck_l.1c3.2211126fe2.avif"
+     ]
+    ]
+   },
+   {
+    "name": "details2",
+    "a": [
+     [
+      2048,
+      2048,
+      "truck_l.2a0.76dcaebc17.avif"
+     ],
+     [
+      1024,
+      1024,
+      "truck_l.2a1.1916268e38.avif"
+     ],
+     [
+      512,
+      512,
+      "truck_l.2a2.11df7163d5.avif"
+     ],
+     [
+      256,
+      256,
+      "truck_l.2a3.262155865b.avif"
+     ]
+    ],
+    "b": [
+     [
+      2048,
+      2048,
+      "truck_l.2b0.3f6ac6e116.avif"
+     ],
+     [
+      1024,
+      1024,
+      "truck_l.2b1.d1f61ffa08.avif"
+     ],
+     [
+      512,
+      512,
+      "truck_l.2b2.812b6870b6.avif"
+     ],
+     [
+      256,
+      256,
+      "truck_l.2b3.3f8ddbcbc9.avif"
+     ]
+    ],
+    "c": [
+     [
+      2048,
+      2048,
+      "truck_l.2c0.a57f1003cf.avif"
+     ],
+     [
+      1024,
+      1024,
+      "truck_l.2c1.72af76394a.avif"
+     ],
+     [
+      512,
+      512,
+      "truck_l.2c2.2f97be2f17.avif"
+     ],
+     [
+      256,
+      256,
+      "truck_l.2c3.faf7e3a643.avif"
+     ]
+    ]
+   },
+   {
+    "name": "wheels",
+    "a": [
+     [
+      2048,
+      2048,
+      "truck_l.3a0.1f197ede14.avif"
+     ],
+     [
+      1024,
+      1024,
+      "truck_l.3a1.b0e72ab605.avif"
+     ],
+     [
+      512,
+      512,
+      "truck_l.3a2.6a9002acfa.avif"
+     ],
+     [
+      256,
+      256,
+      "truck_l.3a3.954ef83f80.avif"
+     ]
+    ],
+    "b": [
+     [
+      2048,
+      2048,
+      "truck_l.3b0.9c5779755e.avif"
+     ],
+     [
+      1024,
+      1024,
+      "truck_l.3b1.1109d3e313.avif"
+     ],
+     [
+      512,
+      512,
+      "truck_l.3b2.c8665193f0.avif"
+     ],
+     [
+      256,
+      256,
+      "truck_l.3b3.e44a46a2e8.avif"
+     ]
+    ],
+    "c": [
+     [
+      2048,
+      2048,
+      "truck_l.3c0.6b4704097a.avif"
+     ],
+     [
+      1024,
+      1024,
+      "truck_l.3c1.0fdbda643a.avif"
+     ],
+     [
+      512,
+      512,
+      "truck_l.3c2.8b891fcdea.avif"
+     ],
+     [
+      256,
+      256,
+      "truck_l.3c3.5f7ae8cfc7.avif"
+     ]
+    ]
+   }
+  ]
+ }
+}

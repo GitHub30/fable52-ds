@@ -9,14 +9,23 @@ export const HUD = {
   DEMO: 33, LIGHT0: 34, LIGHT1: 35, ROUTE_VER: 36, VEHICLE: 37, EV_MODE: 38, SKID: 39,
   LOAD: 40, HIT: 41, HORN: 42, OFFROUTE: 43, NIGHT: 44, MIRRORS: 45, FAIL_EV: 46, LOG_LEN: 47,
   ACCEL: 48, STEP_AGE: 49, SURFACE: 50, MAX_RPM: 51, CAN_EXIT: 52, ENV: 53, MIRROR_KIND: 54,
+  ALT: 55, ROTOR: 56, AIR: 57, BEACON: 58, CAN_BEACON: 59, LANDED: 60,
 };
 
 export const CMD = {
   ENGINE: 1, GEAR: 2, PBRAKE: 3, SIGNAL: 4, HAZARD: 5, BELT: 6, LIGHTS: 7, HORN: 8,
-  CAMERA: 9, EXIT: 10, RESET: 11,
+  CAMERA: 9, EXIT: 10, RESET: 11, BEACON: 12,
 };
 
 export const MODE = { MENU: 0, LESSON: 1, FREE: 2, RESULT: 3 };
+
+/** Step keys of a lesson for a vehicle, or null when that vehicle cannot take it. */
+export function stepsFor(meta, vehicle, lesson) {
+  const v = meta.vehicles[vehicle];
+  const l = meta.lessons[lesson];
+  if (!v || !l || (v.lessons && !v.lessons[lesson])) return null;
+  return (v.large ? l.large : l.car) || null;
+}
 
 export async function loadEngine(url) {
   const res = await fetch(url);

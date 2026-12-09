@@ -8,6 +8,7 @@ use crate::mesh::*;
 const GRASS_Y: f32 = -0.035;
 const LINE_Y: f32 = 0.018;
 const WHITE: u32 = rgb(236, 236, 230);
+const YELLOW: u32 = rgb(240, 196, 40);
 const ASPHALT: u32 = rgb(74, 76, 82);
 const CONCRETE: u32 = rgb(186, 184, 176);
 
@@ -697,6 +698,21 @@ pub fn build_world(c: &Course) -> Mesh {
         m.ground_quad(v2(x, 78.0), v2(0.0, -1.0), 0.06, 3.0, LINE_Y, WHITE, mt_line);
     }
     m.ground_quad(v2(-23.2, 81.0), v2(1.0, 0.0), 0.06, 12.8, LINE_Y, WHITE, mt_line);
+    // Helicopter pad: a ring with an H, the long bars along the parked aircraft (east-west).
+    {
+        let c = HELIPAD;
+        let r = 11.0;
+        let n = 56;
+        for k in 0..n {
+            let a = (k as f32 + 0.5) / n as f32 * TAU;
+            let d = v2(a.cos(), a.sin());
+            m.ground_quad(c + d * r, d.left(), 0.22, r * PI / n as f32 + 0.02, LINE_Y, YELLOW, mt_line);
+        }
+        for dz in [-2.2f32, 2.2] {
+            m.ground_quad(c + v2(0.0, dz), v2(1.0, 0.0), 0.32, 3.6, LINE_Y, WHITE, mt_line);
+        }
+        m.ground_quad(c, v2(0.0, 1.0), 0.32, 2.2, LINE_Y, WHITE, mt_line);
+    }
     // Bay outlines on tarmac for the large-vehicle parking strip.
     for x in [6.0f32, 22.0, 38.0] {
         m.ground_quad(v2(x, 78.6), v2(0.0, -1.0), 0.06, 1.9, LINE_Y, WHITE, mt_line);

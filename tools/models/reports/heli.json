@@ -1,0 +1,350 @@
+{
+ "key": "heli",
+ "bounds": {
+  "min": [
+   -2.375,
+   0.003,
+   -7.77
+  ],
+  "max": [
+   2.375,
+   5.4,
+   7.87
+  ]
+ },
+ "size": {
+  "len": 15.64,
+  "width": 4.75,
+  "height": 5.4,
+  "front": -7.77,
+  "rear": 7.87
+ },
+ "lamps": [
+  {
+   "mat": "red_l",
+   "lamp": "dash",
+   "tris": 96,
+   "c": [
+    -1.875,
+    1.37,
+    -3
+   ],
+   "min": [
+    -1.91,
+    1.325,
+    -3.09
+   ],
+   "max": [
+    -1.84,
+    1.415,
+    -2.91
+   ]
+  },
+  {
+   "mat": "red_l",
+   "lamp": "beacon",
+   "tris": 96,
+   "c": [
+    0,
+    5.31,
+    7.2
+   ],
+   "min": [
+    -0.07,
+    5.22,
+    7.13
+   ],
+   "max": [
+    0.07,
+    5.4,
+    7.27
+   ]
+  },
+  {
+   "mat": "red_l",
+   "lamp": "dash",
+   "tris": 96,
+   "c": [
+    0,
+    0.52,
+    2.65
+   ],
+   "min": [
+    -0.07,
+    0.46,
+    2.58
+   ],
+   "max": [
+    0.07,
+    0.58,
+    2.72
+   ]
+  },
+  {
+   "mat": "green_l",
+   "lamp": "dash",
+   "tris": 96,
+   "c": [
+    1.875,
+    1.37,
+    -3
+   ],
+   "min": [
+    1.84,
+    1.325,
+    -3.09
+   ],
+   "max": [
+    1.91,
+    1.415,
+    -2.91
+   ]
+  },
+  {
+   "mat": "white_l",
+   "lamp": "dash",
+   "tris": 48,
+   "c": [
+    -0.17,
+    0.75,
+    -6.97
+   ],
+   "min": [
+    -0.245,
+    0.685,
+    -7.007
+   ],
+   "max": [
+    -0.095,
+    0.815,
+    -6.933
+   ]
+  },
+  {
+   "mat": "white_l",
+   "lamp": "dash",
+   "tris": 48,
+   "c": [
+    0.17,
+    0.75,
+    -6.97
+   ],
+   "min": [
+    0.095,
+    0.685,
+    -7.007
+   ],
+   "max": [
+    0.245,
+    0.815,
+    -6.933
+   ]
+  }
+ ],
+ "mirrors": [],
+ "materials": {
+  "body/fuselage": 13024,
+  "body/pods": 3712,
+  "body/pylons": 3808,
+  "body/radome": 960,
+  "body/screen": 576,
+  "body/olive": 1360,
+  "body/green": 420,
+  "body/black": 1094,
+  "body/walk": 440,
+  "body/dark": 608,
+  "body/hot": 288,
+  "body/chrome": 468,
+  "body/strut": 1824,
+  "glass/glass": 448,
+  "body/steel": 324,
+  "body/red_l": 288,
+  "body/green_l": 96,
+  "body/white_l": 96,
+  "body/tyre": 1584,
+  "body/hubcap": 1344,
+  "wheel_f/hub": 750,
+  "wheel_f/hubmetal": 486,
+  "wheel_f/rod": 126,
+  "wheel_f/grey": 144,
+  "wheel_f/yellow": 60,
+  "wheel_f/blade": 1632,
+  "wheel_f/disc": 1296,
+  "wheel_r/hub": 750,
+  "wheel_r/hubmetal": 486,
+  "wheel_r/rod": 126,
+  "wheel_r/grey": 144,
+  "wheel_r/yellow": 60,
+  "wheel_r/blade": 1632,
+  "wheel_r/disc": 1296
+ },
+ "tris": [
+  41750,
+  20386,
+  5399
+ ],
+ "verts": 25710,
+ "groups": [
+  {
+   "part": "body",
+   "set": -1,
+   "blend": false,
+   "two": false,
+   "verts": 7672,
+   "tris": [
+    10234,
+    6797,
+    1883
+   ]
+  },
+  {
+   "part": "body",
+   "set": 0,
+   "blend": false,
+   "two": false,
+   "verts": 6675,
+   "tris": [
+    13024,
+    4949,
+    1301
+   ]
+  },
+  {
+   "part": "body",
+   "set": 1,
+   "blend": false,
+   "two": false,
+   "verts": 1980,
+   "tris": [
+    3712,
+    1409,
+    371
+   ]
+  },
+  {
+   "part": "body",
+   "set": 2,
+   "blend": false,
+   "two": false,
+   "verts": 2070,
+   "tris": [
+    3808,
+    1446,
+    379
+   ]
+  },
+  {
+   "part": "body",
+   "set": 3,
+   "blend": false,
+   "two": false,
+   "verts": 533,
+   "tris": [
+    960,
+    363,
+    95
+   ]
+  },
+  {
+   "part": "body",
+   "set": 4,
+   "blend": false,
+   "two": false,
+   "verts": 350,
+   "tris": [
+    576,
+    465,
+    88
+   ]
+  },
+  {
+   "part": "glass",
+   "set": -1,
+   "blend": true,
+   "two": false,
+   "verts": 270,
+   "tris": [
+    448,
+    328,
+    56
+   ]
+  },
+  {
+   "part": "wheel_f",
+   "set": -1,
+   "blend": false,
+   "two": false,
+   "verts": 1381,
+   "tris": [
+    1566,
+    1203,
+    317
+   ]
+  },
+  {
+   "part": "wheel_f",
+   "set": -1,
+   "blend": true,
+   "two": true,
+   "verts": 730,
+   "tris": [
+    1296,
+    491,
+    129
+   ]
+  },
+  {
+   "part": "wheel_f",
+   "set": 5,
+   "blend": false,
+   "two": false,
+   "verts": 969,
+   "tris": [
+    1632,
+    619,
+    163
+   ]
+  },
+  {
+   "part": "wheel_r",
+   "set": -1,
+   "blend": false,
+   "two": false,
+   "verts": 1381,
+   "tris": [
+    1566,
+    1205,
+    325
+   ]
+  },
+  {
+   "part": "wheel_r",
+   "set": -1,
+   "blend": true,
+   "two": true,
+   "verts": 730,
+   "tris": [
+    1296,
+    491,
+    129
+   ]
+  },
+  {
+   "part": "wheel_r",
+   "set": 5,
+   "blend": false,
+   "two": false,
+   "verts": 969,
+   "tris": [
+    1632,
+    620,
+    163
+   ]
+  }
+ ],
+ "bytes": {
+  "hi": 189738,
+  "lo": 48634,
+  "total": 546862
+ }
+}

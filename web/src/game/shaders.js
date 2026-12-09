@@ -1,6 +1,6 @@
 // WGSL shaders for the hand-written WebGPU renderer.
 
-const COMMON = /* wgsl */ `
+export const COMMON = /* wgsl */ `
 struct Globals {
   view_proj: mat4x4f,
   inv_view_proj: mat4x4f,
@@ -42,7 +42,7 @@ export const SHADOW_WGSL = COMMON + /* wgsl */ `
 }
 `;
 
-const SCENE_BINDINGS = /* wgsl */ `
+export const SCENE_BINDINGS = /* wgsl */ `
 @group(0) @binding(1) var shadow_tex: texture_depth_2d;
 @group(0) @binding(2) var shadow_smp: sampler_comparison;
 @group(0) @binding(3) var atlas_tex: texture_2d<f32>;
@@ -125,51 +125,8 @@ fn sky(dir: vec3f, with_sun: bool) -> vec3f {
 }
 `;
 
-export const SKY_WGSL = COMMON + SCENE_BINDINGS + /* wgsl */ `
-struct SOut { @builtin(position) clip: vec4f, @location(0) ndc: vec2f };
-@vertex fn vs(@builtin(vertex_index) i: u32) -> SOut {
-  let p = vec2f(f32((i << 1u) & 2u), f32(i & 2u)) * 2.0 - 1.0;
-  var o: SOut;
-  o.clip = vec4f(p, 0.0, 1.0);
-  o.ndc = p;
-  return o;
-}
-@fragment fn fs(i: SOut) -> @location(0) vec4f {
-  let a = G.inv_view_proj * vec4f(i.ndc, 1.0, 1.0);
-  let b = G.inv_view_proj * vec4f(i.ndc, 0.5, 1.0);
-  let dir = normalize(b.xyz / b.w - a.xyz / a.w);
-  let c = sky(dir, true) * G.sky_zenith.w;
-  // A little dither hides banding in the smooth gradient.
-  let d = (hash21(i.clip.xy) - 0.5) / 255.0;
-  return vec4f(encode(aces(c)) + d, 1.0);
-}
-`;
-
-export const SCENE_WGSL = COMMON + SCENE_BINDINGS + /* wgsl */ `
-struct VOut {
-  @builtin(position) clip: vec4f,
-  @location(0) wpos: vec3f,
-  @location(1) nrm: vec3f,
-  @location(2) col: vec4f,
-  @location(3) @interpolate(flat) mat: vec4u,
-  @location(4) @interpolate(flat) inst: u32,
-  @location(5) lpos: vec3f,
-};
-
-@vertex fn vs(v: VIn) -> VOut {
-  let m = insts[v.inst].model;
-  let w = m * vec4f(v.pos, 1.0);
-  var o: VOut;
-  o.clip = G.view_proj * w;
-  o.wpos = w.xyz;
-  o.nrm = (m * vec4f(v.nrm, 0.0)).xyz;
-  o.col = v.col;
-  o.mat = v.mat;
-  o.inst = v.inst;
-  o.lpos = v.pos;
-  return o;
-}
-
+// Shadow lookup and lamp channels, shared by the scene and the vehicle models.
+export const LIGHTING = /* wgsl */ `
 fn shadow_at(wpos: vec3f, ndl: f32) -> f32 {
   let p = G.shadow_vp * vec4f(wpos, 1.0);
   let uv = vec2f(p.x * 0.5 + 0.5, 0.5 - p.y * 0.5);
@@ -192,6 +149,52 @@ fn shadow_at(wpos: vec3f, ndl: f32) -> f32 {
 fn lamp_value(i: u32, ch: u32) -> f32 {
   if (ch < 4u) { return insts[i].lamp_a[ch]; }
   return insts[i].lamp_b[ch - 4u];
+}
+`;
+
+export const SKY_WGSL = COMMON + SCENE_BINDINGS + /* wgsl */ `
+struct SOut { @builtin(position) clip: vec4f, @location(0) ndc: vec2f };
+@vertex fn vs(@builtin(vertex_index) i: u32) -> SOut {
+  let p = vec2f(f32((i << 1u) & 2u), f32(i & 2u)) * 2.0 - 1.0;
+  var o: SOut;
+  o.clip = vec4f(p, 0.0, 1.0);
+  o.ndc = p;
+  return o;
+}
+@fragment fn fs(i: SOut) -> @location(0) vec4f {
+  let a = G.inv_view_proj * vec4f(i.ndc, 1.0, 1.0);
+  let b = G.inv_view_proj * vec4f(i.ndc, 0.5, 1.0);
+  let dir = normalize(b.xyz / b.w - a.xyz / a.w);
+  let c = sky(dir, true) * G.sky_zenith.w;
+  // A little dither hides banding in the smooth gradient.
+  let d = (hash21(i.clip.xy) - 0.5) / 255.0;
+  return vec4f(encode(aces(c)) + d, 1.0);
+}
+`;
+
+export const SCENE_WGSL = COMMON + SCENE_BINDINGS + LIGHTING + /* wgsl */ `
+struct VOut {
+  @builtin(position) clip: vec4f,
+  @location(0) wpos: vec3f,
+  @location(1) nrm: vec3f,
+  @location(2) col: vec4f,
+  @location(3) @interpolate(flat) mat: vec4u,
+  @location(4) @interpolate(flat) inst: u32,
+  @location(5) lpos: vec3f,
+};
+
+@vertex fn vs(v: VIn) -> VOut {
+  let m = insts[v.inst].model;
+  let w = m * vec4f(v.pos, 1.0);
+  var o: VOut;
+  o.clip = G.view_proj * w;
+  o.wpos = w.xyz;
+  o.nrm = (m * vec4f(v.nrm, 0.0)).xyz;
+  o.col = v.col;
+  o.mat = v.mat;
+  o.inst = v.inst;
+  o.lpos = v.pos;
+  return o;
 }
 
 const K_PAINT = 1u; const K_ASPHALT = 2u; const K_GRASS = 3u; const K_ATLAS = 4u;

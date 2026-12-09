@@ -1,0 +1,44 @@
+{
+ "key": "fire",
+ "sources": [
+  {
+   "file": "../../../github30/knives-out/src/assets/fire_truck_osaka_st_game.glb"
+  }
+ ],
+ "materials": {
+  "M_Body": {
+   "kind": "coat"
+  }
+ },
+ "effort": 4,
+ "beaconY": 1.0,
+ "lamps": [
+  {
+   "mat": "lens_clear",
+   "min": [
+    0.93,
+    -9,
+    -9
+   ],
+   "lamp": "head"
+  },
+  {
+   "mat": "lens_clear",
+   "max": [
+    -0.93,
+    9,
+    9
+   ],
+   "lamp": "head"
+  },
+  {
+   "mat": "lens_clear",
+   "min": [
+    -9,
+    2,
+    -9
+   ],
+   "lamp": "head"
+  }
+ ]
+}

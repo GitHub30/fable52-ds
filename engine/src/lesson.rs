@@ -22,6 +22,7 @@ pub mod cmd {
     pub const CAMERA: u8 = 9;
     pub const EXIT: u8 = 10;
     pub const RESET: u8 = 11;
+    pub const BEACON: u8 = 12;
 }
 
 /// Scoring events: (i18n key, points, fatal).
@@ -60,10 +61,16 @@ pub const EV_OFFROUTE: u8 = 14;
 pub const LESSON_KEYS: [&str; 10] =
     ["engine", "loop", "scurve", "crank", "hill", "crossing", "signal", "turn", "parallel", "exam"];
 
-pub fn available(id: usize, class: Class) -> bool {
-    match id {
-        4 | 5 | 7 | 8 => class == Class::Car,
-        _ => id < LESSON_KEYS.len(),
+pub fn available(id: usize, spec: &Spec) -> bool {
+    if id >= LESSON_KEYS.len() {
+        return false;
+    }
+    match spec.class {
+        Class::Air => false,
+        Class::Large => !matches!(id, 4 | 5 | 7 | 8),
+        // The narrow courses are laid out for standard cars: a car with a long nose cannot
+        // turn into them without leaving the road.
+        Class::Car => !(spec.rear_z - spec.front > 3.9 && matches!(id, 2 | 3 | 9)),
     }
 }
 
@@ -504,7 +511,7 @@ const INN: f32 = LOOP_Z - LANE_MAIN;
 
 /// Build a lesson for a vehicle. Returns None when the lesson is not offered for its class.
 pub fn build_lesson(id: usize, spec: &Spec, c: &Course) -> Option<Lesson> {
-    if !available(id, spec.class) {
+    if !available(id, spec) {
         return None;
     }
     let large = spec.class == Class::Large;
@@ -579,7 +586,10 @@ pub fn build_lesson(id: usize, spec: &Spec, c: &Course) -> Option<Lesson> {
             let mid = bias_inside(&mid, spec, HW_S);
             let zin = R2_Z - 1.0;
             let a = rp(&[(S_X - 34.0, R2_Z - LANE_SUB, 0.0), (S_X - 18.0, R2_Z - LANE_SUB, 10.0), (S_X - 11.0, zin, 10.0), (S_X, zin, 5.0), (S_X, R2_Z - 4.6, 0.0)]);
-            let e = rp(&[(sx, -LOOP_Z + 9.0, 0.0), (sx, -INN, 5.2), (sx - 46.0, -INN, 0.0)]);
+            // Leave from where the biased line ends: a step back to the centre line here
+            // would swing a long nose across the outer edge.
+            let end = *mid.last().unwrap();
+            let e = rp(&[(end.x, end.z, 0.0), (sx, -INN, 5.2), (sx - 46.0, -INN, 0.0)]);
             let l = b.leg(join(&[a, mid, e]), false);
             b.reach("s_enter", l, v2(S_X, R2_Z - 6.0));
             let (p_mid, _) = road.at(road.length() * 0.5);
@@ -819,7 +829,7 @@ pub fn build_lesson(id: usize, spec: &Spec, c: &Course) -> Option<Lesson> {
             let hx = R3_X + LANE_SUB;
             let xx = R4_X - LANE_SUB;
             let p2 = rp(&[
-                (sx, -LOOP_Z + 9.0, 0.0),
+                (s_mid[s_mid.len() - 1].x, s_mid[s_mid.len() - 1].z, 0.0),
                 (sx, -INN, 5.2),
                 (-i, -INN, LOOP_R - LANE_MAIN),
                 (-i, zin, rl),
@@ -999,12 +1009,17 @@ pub struct Cabin {
     pub notice: u8,
     pub notice_age: f32,
     pub blink: f32,
+    /// Warning lights and siren of an emergency vehicle.
+    pub beacon: bool,
+    /// Helicopter rotors: speed as a share of full speed, and the turning angle.
+    pub rotor: f32,
+    pub rotor_ang: f32,
     armed: bool,
 }
 
 impl Cabin {
     pub fn new() -> Cabin {
-        Cabin { belt: false, signal: 0, hazard: false, lights: false, horn: 0.0, notice: 0, notice_age: 9.0, blink: 0.0, armed: false }
+        Cabin { belt: false, signal: 0, hazard: false, lights: false, horn: 0.0, notice: 0, notice_age: 9.0, blink: 0.0, beacon: false, rotor: 0.0, rotor_ang: 0.0, armed: false }
     }
 
     fn refuse(&mut self, n: u8) {

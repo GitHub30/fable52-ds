@@ -48,6 +48,10 @@ pub const R4_X: f32 = -30.0;
 pub const XING_Z: f32 = 30.0;
 pub const R5_Z: f32 = 30.0;
 
+/// Helicopter pad west of the school building: centre and half size.
+pub const HELIPAD: V2 = V2 { x: -106.0, z: 87.0 };
+pub const HELIPAD_HALF: f32 = 17.0;
+
 pub const LOT_X0: f32 = -138.0;
 pub const LOT_X1: f32 = 138.0;
 pub const LOT_Z0: f32 = -78.0;
@@ -685,6 +689,7 @@ impl Course {
         // local +u = east, +w = left of east = north (-z).
         c.rects.push(rect(0.0, 73.0, 44.0, 9.5, Surf::Road, 0));
         c.rects.push(rect(0.0, 84.5, 44.0, 2.0, Surf::Sidewalk, 0));
+        c.rects.push(rect(HELIPAD.x, HELIPAD.z, HELIPAD_HALF, HELIPAD_HALF, Surf::Road, 0));
         // Turn-around bay (north side of R5): kerbs on east, west and north edges.
         c.rects.push(rect(BAY_TURN.0, BAY_TURN.1, BAY_TURN.2, BAY_TURN.3, Surf::Road, 1 | 2 | 4));
         c.rects.push(rect(BAY_PARALLEL.0, BAY_PARALLEL.1, BAY_PARALLEL.2, BAY_PARALLEL.3, Surf::Road, 1 | 2 | 4));

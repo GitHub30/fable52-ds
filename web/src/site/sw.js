@@ -11,6 +11,10 @@
 const PREFIX = 'wakaba-drive-';
 const CACHE = `${PREFIX}__VERSION__`;
 const PRECACHE = __PRECACHE__;
+// Vehicle models are large and rarely change: they are stored as they are used, in a cache that
+// outlives a deployment. __MODELS__ lists the files the current build knows.
+const MODELS = `${PREFIX}models`;
+const MODEL_FILES = new Set(__MODELS__);
 const SCOPE = new URL('./', self.location.href);
 
 self.addEventListener('install', (event) => {
@@ -23,7 +27,9 @@ self.addEventListener('activate', (event) => {
   event.waitUntil(
     caches
       .keys()
-      .then((keys) => Promise.all(keys.filter((k) => k.startsWith(PREFIX) && k !== CACHE).map((k) => caches.delete(k))))
+      .then((keys) => Promise.all(keys.filter((k) => k.startsWith(PREFIX) && k !== CACHE && k !== MODELS).map((k) => caches.delete(k))))
+      .then(() => caches.open(MODELS))
+      .then((cache) => cache.keys().then((reqs) => Promise.all(reqs.filter((r) => !MODEL_FILES.has(r.url.split('/').pop())).map((r) => cache.delete(r)))))
       .catch(() => {})
       .then(() => self.clients.claim()),
   );
@@ -113,6 +119,28 @@ async function refresh(event) {
   }
 }
 
+// Model files carry a content hash too. A failed store never fails the request.
+async function model(event) {
+  const request = event.request;
+  try {
+    const hit = await (await caches.open(MODELS)).match(request);
+    if (hit) return hit;
+  } catch {
+    // no cache storage: straight to the network
+  }
+  const response = await fetch(request);
+  if (response.ok && response.type === 'basic' && !new URL(request.url).search) {
+    const copy = response.clone();
+    event.waitUntil(
+      caches
+        .open(MODELS)
+        .then((cache) => cache.put(request, copy))
+        .catch(() => {}),
+    );
+  }
+  return response;
+}
+
 self.addEventListener('fetch', (event) => {
   const request = event.request;
   if (request.method !== 'GET') return;
@@ -120,5 +148,6 @@ self.addEventListener('fetch', (event) => {
   if (url.origin !== self.location.origin || !url.pathname.startsWith(SCOPE.pathname)) return;
   if (request.mode === 'navigate') event.respondWith(page(request));
   else if (url.pathname.startsWith(`${SCOPE.pathname}assets/`)) event.respondWith(immutable(event));
+  else if (url.pathname.startsWith(`${SCOPE.pathname}m/`)) event.respondWith(model(event));
   else event.respondWith(refresh(event));
 });

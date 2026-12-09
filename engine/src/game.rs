@@ -6,7 +6,7 @@ use crate::lesson::*;
 use crate::math::*;
 use crate::mesh::*;
 use crate::physics::{footprint, Gear, Vehicle};
-use crate::vehicle::{build_vehicle, specs, Class, Spec};
+use crate::vehicle::{build_vehicle, specs, Air, Class, Spec};
 use crate::world_mesh::{build_world, ATLAS, ATLAS_GRID};
 
 pub const GLOBALS_F32: usize = 92;
@@ -21,6 +21,8 @@ pub const PASS_SHADOW: u32 = 4;
 pub const TWO_SIDED: u32 = 8;
 pub const BLEND: u32 = 16;
 pub const GUIDE: u32 = 32;
+/// The player's own vehicle seen from the driving seat.
+pub const COCKPIT: u32 = 64;
 const ALL: u32 = PASS_MAIN | PASS_MIRROR | PASS_SHADOW;
 
 // Game modes.
@@ -34,14 +36,24 @@ pub const CAM_CHASE: u8 = 0;
 pub const CAM_COCKPIT: u8 = 1;
 pub const CAM_TOP: u8 = 2;
 
-// Mesh ids.
+// Mesh ids: the world, then a fixed set of slots per vehicle, then the small props.
 const MESH_WORLD: u32 = 0;
 const MESH_VEH: u32 = 1;
-const MESH_CHEVRON: u32 = 21;
-const MESH_ZONE: u32 = 22;
-const MESH_TORSO: u32 = 23;
-const MESH_ARM: u32 = 24;
-const MESH_LEG: u32 = 25;
+/// Slots per vehicle: body, glazing, front wheel, rear wheel, inner twin wheel, steering wheel.
+/// A helicopter keeps its rotor in the front-wheel slot.
+pub const VEH_SLOTS: u32 = 6;
+const SLOT_BODY: u32 = 0;
+const SLOT_GLASS: u32 = 1;
+const SLOT_WHEEL_F: u32 = 2;
+const SLOT_WHEEL_R: u32 = 3;
+const SLOT_WHEEL_I: u32 = 4;
+const SLOT_STEER: u32 = 5;
+// Offsets after the vehicles.
+const PROP_CHEVRON: u32 = 0;
+const PROP_ZONE: u32 = 1;
+const PROP_TORSO: u32 = 2;
+const PROP_ARM: u32 = 3;
+const PROP_LEG: u32 = 4;
 
 // HUD slots.
 pub mod hud {
@@ -100,6 +112,12 @@ pub mod hud {
     pub const CAN_EXIT: usize = 52;
     pub const ENV: usize = 53;
     pub const MIRROR_KIND: usize = 54;
+    pub const ALT: usize = 55;
+    pub const ROTOR: usize = 56;
+    pub const AIR: usize = 57;
+    pub const BEACON: usize = 58;
+    pub const CAN_BEACON: usize = 59;
+    pub const LANDED: usize = 60;
 }
 
 #[derive(Clone, Copy, Default)]
@@ -111,6 +129,8 @@ pub struct Input {
     pub walk_f: f32,
     pub walk_s: f32,
     pub run: f32,
+    /// Helicopter collective: + = climb, - = descend.
+    pub lift: f32,
 }
 
 pub struct Walker {
@@ -143,15 +163,22 @@ const ENVS: [EnvSet; 4] = [
     EnvSet { sun_el: 62.0, sun_az: 160.0, sun: [0.92, 0.94, 0.97, 0.9], zenith: [0.42, 0.47, 0.54], horizon: [0.66, 0.70, 0.74], ground: [0.34, 0.35, 0.35], fog: 0.003, exposure: 0.5, night: 0.12 },
 ];
 
-/// Parking spots on the apron for the five vehicles: (x, z, yaw).
-const PARKING: [(f32, f32, f32); 5] = [
-    (-9.0, 77.2, 0.0),
-    (-13.6, 77.6, 0.0),
-    (8.5, 76.4, 0.0),
-    (27.5, 79.4, -90.0 * DEG),
-    (-30.0, 79.4, 90.0 * DEG),
+/// Where each vehicle is kept, in the order of the specifications: (x, z, yaw).
+const PARKING: [(f32, f32, f32); 9] = [
+    (-8.8, 77.6, 0.0),
+    (-12.0, 77.8, 0.0),
+    (14.0, 78.6, -90.0 * DEG),
+    (30.0, 78.6, -90.0 * DEG),
+    (-31.0, 79.6, 90.0 * DEG),
+    (-15.2, 77.6, 0.0),
+    (-18.4, 77.6, 0.0),
+    (41.0, 77.4, 0.0),
+    (HELIPAD.x, HELIPAD.z, 90.0 * DEG),
 ];
 const SHOWROOM: (f32, f32, f32) = (0.0, 70.8, 118.0 * DEG);
+/// How far the helicopter may stray from the school.
+const AIR_X: f32 = 330.0;
+const AIR_Z: f32 = 300.0;
 
 pub struct Game {
     pub course: Course,
@@ -161,6 +188,8 @@ pub struct Game {
     pub indices: Vec<u32>,
     /// (first index, index count, base vertex, reserved) per mesh.
     pub mesh_table: Vec<u32>,
+    /// First mesh id after the vehicles.
+    props: u32,
     // State.
     pub vehicles: Vec<Vehicle>,
     pub cabins: Vec<Cabin>,
@@ -258,13 +287,17 @@ impl Game {
         // --- Geometry.
         let mut meshes: Vec<Mesh> = Vec::new();
         meshes.push(build_world(&course));
+        // Slot of each mesh; the three wheel slots share one mesh until a model replaces them.
+        let mut repeat: Vec<u32> = vec![1];
         for s in &specs {
             let vm = build_vehicle(s);
             meshes.push(vm.body);
             meshes.push(vm.glass);
             meshes.push(vm.wheel);
             meshes.push(vm.steering);
+            repeat.extend_from_slice(&[1, 1, 3, 1]);
         }
+        let props = MESH_VEH + specs.len() as u32 * VEH_SLOTS;
         meshes.push(chevron_mesh());
         meshes.push(zone_mesh());
         for m in walker_meshes() {
@@ -273,8 +306,10 @@ impl Game {
         let mut verts = Vec::new();
         let mut indices = Vec::new();
         let mut mesh_table = Vec::new();
-        for m in &meshes {
-            mesh_table.extend_from_slice(&[indices.len() as u32, m.i.len() as u32, verts.len() as u32, 0]);
+        for (k, m) in meshes.iter().enumerate() {
+            for _ in 0..repeat.get(k).copied().unwrap_or(1) {
+                mesh_table.extend_from_slice(&[indices.len() as u32, m.i.len() as u32, verts.len() as u32, 0]);
+            }
             verts.extend_from_slice(&m.v);
             indices.extend_from_slice(&m.i);
         }
@@ -294,6 +329,7 @@ impl Game {
             verts,
             indices,
             mesh_table,
+            props,
             vehicles,
             cabins,
             paint,
@@ -372,8 +408,9 @@ impl Game {
         self.route.clear();
         self.route_ver += 1;
         let a = self.active;
-        let (x, z, yaw) = SHOWROOM;
         let spec = &self.specs[a];
+        // The helicopter is shown where it stands: it does not fit between the parked cars.
+        let (x, z, yaw) = if spec.class == Class::Air { PARKING[a] } else { SHOWROOM };
         self.vehicles[a] = Vehicle::new(a, spec, v2(x, z), yaw, &self.course);
         self.cabins[a].lights = true;
         self.cam_init = false;
@@ -440,7 +477,9 @@ impl Game {
         self.park_all();
         let a = self.active;
         let spec = &self.specs[a];
-        self.vehicles[a] = Vehicle::new(a, spec, START, 90.0 * DEG, &self.course);
+        if spec.class != Class::Air {
+            self.vehicles[a] = Vehicle::new(a, spec, START, 90.0 * DEG, &self.course);
+        }
         self.run = None;
         self.demo = false;
         self.lesson_id = -1;
@@ -492,9 +531,59 @@ impl Game {
                 }
                 let a = self.active;
                 let brake = self.input.brake;
-                self.cabins[a].command(&mut self.vehicles[a], c, arg, brake);
+                if c == cmd::BEACON {
+                    if self.specs[a].beacon {
+                        self.cabins[a].beacon = !self.cabins[a].beacon;
+                    }
+                } else if self.specs[a].class == Class::Air {
+                    self.air_command(c, arg);
+                } else {
+                    self.cabins[a].command(&mut self.vehicles[a], c, arg, brake);
+                }
             }
         }
+    }
+
+    /// The helicopter has no gears or parking brake: the engine switch starts and stops the rotors.
+    fn air_command(&mut self, c: u8, arg: i32) {
+        let a = self.active;
+        match c {
+            cmd::ENGINE => {
+                if !self.vehicles[a].engine_on {
+                    self.vehicles[a].engine_on = true;
+                } else if self.altitude(a) < 0.05 {
+                    self.vehicles[a].engine_on = false;
+                } else {
+                    self.cabins[a].notice = 3;
+                    self.cabins[a].notice_age = 0.0;
+                }
+            }
+            cmd::BELT | cmd::LIGHTS | cmd::HORN => self.cabins[a].command(&mut self.vehicles[a], c, arg, 0.0),
+            _ => {}
+        }
+    }
+
+    /// What a helicopter would stand on at a point: the ground, a roof or a parked vehicle.
+    fn floor_at(&self, p: V2, skip: usize) -> f32 {
+        let mut h = self.course.height(p);
+        for (c, half, top, _) in &self.course.buildings {
+            if (p.x - c.x).abs() < half.x && (p.z - c.z).abs() < half.z {
+                h = h.max(*top);
+            }
+        }
+        for (i, v) in self.vehicles.iter().enumerate() {
+            if i != skip && obb_dist(&footprint(&self.specs[i], v.pos, v.rot), p) < 0.5 {
+                h = h.max(v.pos.y - self.specs[i].com.y + self.specs[i].height);
+            }
+        }
+        h
+    }
+
+    /// Height of a vehicle's wheels above whatever is below it.
+    fn altitude(&self, i: usize) -> f32 {
+        let spec = &self.specs[i];
+        let v = &self.vehicles[i];
+        v.pos.y - spec.com.y - self.floor_at(v.origin(spec), i)
     }
 
     fn reset(&mut self) {
@@ -544,9 +633,10 @@ impl Game {
                 self.cam_orbit = (0.0, 0.0);
             }
         } else {
+            let airborne = self.specs[a].class == Class::Air && self.altitude(a) > 0.05;
             let spec = &self.specs[a];
             let v = &mut self.vehicles[a];
-            if v.speed.abs() > 0.5 {
+            if v.speed.abs() > 0.5 || airborne {
                 self.cabins[a].notice = 3;
                 self.cabins[a].notice_age = 0.0;
                 return;
@@ -615,6 +705,16 @@ impl Game {
         let a = self.active;
         let lights = light_state(self.light_t);
         self.hit_pulse = (self.hit_pulse - dt * 4.0).max(0.0);
+        // Rotors run up and down with the engine, whoever sits in the aircraft.
+        for i in 0..self.vehicles.len() {
+            if let Some(air) = self.specs[i].air {
+                let on = self.vehicles[i].engine_on;
+                let cab = &mut self.cabins[i];
+                cab.rotor = approach(cab.rotor, if on { 1.0 } else { 0.0 }, dt / if on { 7.0 } else { 12.0 });
+                cab.rotor_ang = (cab.rotor_ang + cab.rotor * air.rotor_speed * dt) % TAU;
+                self.vehicles[i].rpm = cab.rotor * self.specs[i].max_rpm;
+            }
+        }
         // Other vehicles are obstacles.
         let mut extra: Vec<Obb> = Vec::new();
         for (i, v) in self.vehicles.iter().enumerate() {
@@ -627,6 +727,10 @@ impl Game {
                 if self.on_foot {
                     extra.push(footprint(&self.specs[a], self.vehicles[a].pos, self.vehicles[a].rot));
                     self.walk(dt, &extra);
+                    return;
+                }
+                if let Some(air) = self.specs[a].air {
+                    self.fly(&air, dt);
                     return;
                 }
                 // Controls: the demonstration driver or the player.
@@ -689,6 +793,7 @@ impl Game {
                     self.reset();
                 }
             }
+            _ if self.specs[a].class == Class::Air => {}
             MODE_RESULT => {
                 // Let the vehicle come to rest.
                 let spec = &self.specs[a];
@@ -707,6 +812,105 @@ impl Game {
                 v.hits.clear();
             }
         }
+    }
+
+    /// Arcade flight: the collective climbs and descends, the pedals fly forwards and
+    /// backwards, the wheel turns the nose. The aircraft holds its height by itself.
+    fn fly(&mut self, air: &Air, dt: f32) {
+        let a = self.active;
+        let floor = self.floor_at(self.vehicles[a].origin(&self.specs[a]), a);
+        let spec = &self.specs[a];
+        let power = clamp((self.cabins[a].rotor - 0.9) / 0.1, 0.0, 1.0);
+        let input = self.input;
+        let v = &mut self.vehicles[a];
+        let mut o = v.origin(spec);
+        let mut alt = v.pos.y - spec.com.y - floor;
+        let mut yaw = v.yaw();
+        let fwd = V2::from_yaw(yaw);
+        let mut vh = v.vel.xz();
+        let mut vy = v.vel.y;
+        // Vertical: nothing lifts until the rotors are up to speed.
+        let lift = clamp(input.lift, -1.0, 1.0);
+        let mut want = if lift > 0.0 { lift * air.max_climb } else { lift * 6.5 } * power;
+        if alt > air.ceiling {
+            want = want.min(0.0);
+        }
+        if power < 1.0 && alt > 0.0 {
+            want = want.min(-4.0 * (1.0 - power));
+        }
+        vy += (want - vy) * damp(2.4, dt);
+        alt += vy * dt;
+        let landed = alt <= 0.0;
+        if landed {
+            alt = 0.0;
+            vy = vy.max(0.0);
+        }
+        // Horizontal: only once the wheels are clear of the ground.
+        let flying = alt > 0.25;
+        let pedal = clamp(input.throttle - input.brake, -1.0, 1.0);
+        let top = if pedal > 0.0 { air.max_speed } else { air.max_speed * 0.4 };
+        let want_h = if flying { fwd * (pedal * top) } else { v2(0.0, 0.0) };
+        let k = if flying { damp(0.75, dt) } else { damp(6.0, dt) };
+        let before = vh.dot(fwd);
+        vh = vh + (want_h - vh) * k;
+        let turn = if flying { clamp(-input.steer, -1.0, 1.0) * 0.85 } else { 0.0 };
+        v.ang.y += (turn - v.ang.y) * damp(3.0, dt);
+        yaw = wrap_angle(yaw + v.ang.y * dt);
+        o = o + vh * dt;
+        // Walls: stay clear of a building unless the wheels are above its roof.
+        for (c, half, top, _) in &self.course.buildings {
+            let bottom = floor + alt;
+            if bottom > *top - 0.4 {
+                continue;
+            }
+            // The rotors sweep far beyond the hull.
+            let margin = if bottom + spec.height < *top + 1.0 { air.rotor_r + 6.5 } else { spec.half_width() + 0.6 };
+            let d = v2(o.x - c.x, o.z - c.z);
+            let (ex, ez) = (half.x + margin, half.z + margin);
+            if d.x.abs() < ex && d.z.abs() < ez {
+                if ex - d.x.abs() < ez - d.z.abs() {
+                    o.x = c.x + ex * d.x.signum();
+                    vh.x = 0.0;
+                } else {
+                    o.z = c.z + ez * d.z.signum();
+                    vh.z = 0.0;
+                }
+            }
+        }
+        if o.x.abs() > AIR_X {
+            o.x = AIR_X * o.x.signum();
+            vh.x = 0.0;
+        }
+        if o.z.abs() > AIR_Z {
+            o.z = AIR_Z * o.z.signum();
+            vh.z = 0.0;
+        }
+        // Attitude: nose down with forward speed, banking into turns.
+        let fwd = V2::from_yaw(yaw);
+        let vf = vh.dot(fwd);
+        let acc = if dt > 0.0 { (vf - before) / dt } else { 0.0 };
+        let pitch = -clamp(vf / air.max_speed, -1.0, 1.0) * 0.12 - clamp(acc * 0.035, -0.16, 0.16);
+        let roll = clamp(v.ang.y * vf * 0.022, -0.4, 0.4);
+        // Pitch and roll are eased; they live in the otherwise unused angular velocity.
+        let kk = damp(3.2, dt);
+        v.ang.x += (pitch - v.ang.x) * kk;
+        v.ang.z += (roll - v.ang.z) * kk;
+        v.rot = Quat::from_yaw(yaw).mul(rot_x(v.ang.x)).mul(Quat::axis_angle(v3(0.0, 0.0, 1.0), v.ang.z));
+        // The floor may have changed under the new position (a roof edge, the hill).
+        let floor2 = self.floor_at(o, a);
+        let spec = &self.specs[a];
+        let v = &mut self.vehicles[a];
+        let y = (floor + alt).max(floor2);
+        v.pos = o.v3(y) + v.rot.rot(spec.com);
+        v.vel = v3(vh.x, vy, vh.z);
+        v.accel += (acc - v.accel) * damp(6.0, dt);
+        v.speed = vf;
+        v.steer_angle = 0.0;
+        v.skid = 0.0;
+        v.ctl.throttle = clamp(input.throttle, 0.0, 1.0);
+        v.ctl.brake = clamp(input.brake, 0.0, 1.0);
+        v.hits.clear();
+        self.cabins[a].update(&self.vehicles[a], spec, dt);
     }
 
     fn walk(&mut self, dt: f32, obstacles: &[Obb]) {
@@ -782,7 +986,11 @@ impl Game {
         // Headlights of the active vehicle.
         let on = if self.cabins[a].lights && !self.on_foot && self.mode != MODE_MENU || self.cabins[a].lights && self.mode == MODE_MENU { 1.0 } else { 0.0 };
         let hw = spec.half_width() - 0.28;
-        let hy = if spec.class == Class::Large { 0.95 } else { 0.66 };
+        let hy = match spec.class {
+            Class::Large => 0.95,
+            Class::Air => 1.5,
+            Class::Car => 0.66,
+        };
         let p0 = v.design_point(spec, v3(-hw, hy, spec.front + 0.05));
         let p1 = v.design_point(spec, v3(hw, hy, spec.front + 0.05));
         let d = (v.forward() + v3(0.0, -0.09, 0.0)).norm();
@@ -818,7 +1026,7 @@ impl Game {
             self.cam_orbit.1 = clamp(self.cam_orbit.1 + self.look.1, -0.12, 0.9);
             let yaw = vyaw + 2.35 + self.cam_orbit.0;
             let pitch = 0.2 + self.cam_orbit.1;
-            let dist = len * 1.05 + 5.0;
+            let dist = if class == Class::Air { len * 1.8 + 5.0 } else { len * 1.05 + 5.0 };
             let tgt = vpos + v3(0.0, height * 0.18, 0.0);
             let back = V2::from_yaw(yaw);
             let e = tgt - back.v3(0.0) * (dist * pitch.cos()) + v3(0.0, dist * pitch.sin() + 0.5, 0.0);
@@ -861,7 +1069,7 @@ impl Game {
                         self.head.1 += (0.0 - self.head.1) * kk;
                     }
                     let glance = steer * 0.16;
-                    let down = if class == Class::Large { 0.13 } else { 0.035 };
+                    let down = if class == Class::Car { 0.035 } else { 0.13 };
                     let q = vrot.mul(Quat::from_yaw(self.head.0 + glance)).mul(rot_x(self.head.1 - down));
                     let com = self.specs[a].com;
                     let e = vpos + vrot.rot(eye_d - com);
@@ -898,7 +1106,7 @@ impl Game {
                     self.cam_yaw += wrap_angle(vyaw - self.cam_yaw) * k(4.2);
                     let yaw = self.cam_yaw + self.cam_orbit.0;
                     let pitch = 0.2 + self.cam_orbit.1 + if vspeed < -0.3 { 0.12 } else { 0.0 };
-                    let dist = len * 0.8 + 3.9 + vspeed.abs() * 0.07;
+                    let dist = if class == Class::Air { len * 1.5 + 3.9 } else { len * 0.8 + 3.9 } + vspeed.abs() * 0.07;
                     let tgt = vpos + v3(0.0, height * 0.42 + 0.2, 0.0);
                     let f = V2::from_yaw(yaw);
                     let want = tgt - f.v3(0.0) * (dist * pitch.cos()) + v3(0.0, dist * pitch.sin() + 0.35, 0.0);
@@ -1020,23 +1228,42 @@ impl Game {
                 let braking = v.ctl.brake > 0.05 && active;
                 let brake = if braking { 1.0 } else if cab.lights { 0.22 } else { 0.0 };
                 let head = if cab.lights { 1.0 } else { 0.0 };
-                let rev = if v.ctl.gear == Gear::R && v.engine_on { 1.0 } else { 0.0 };
+                let air = spec.class == Class::Air;
+                let rev = if v.ctl.gear == Gear::R && v.engine_on && !air { 1.0 } else { 0.0 };
                 let dash = if v.engine_on { 1.0 } else { 0.0 };
+                let beacon = if cab.beacon || air && v.engine_on { 1.0 } else { 0.0 };
                 let la = [brake, tl, tr, head];
-                let lb = [rev, 0.0, dash, 0.0];
-                let mut wheels: Vec<M4> = Vec::new();
-                for w in &v.wheels {
-                    let ax = &spec.axles[w.axle];
-                    let centre = w.attach + v3(0.0, w.d, 0.0);
-                    let n = if ax.dual { 2 } else { 1 };
-                    for k in 0..n {
-                        let off = v3(-w.side * k as f32 * (spec.wheel_w + 0.03), 0.0, 0.0);
+                // The last value tells the shader how high the mesh origin is above the ground.
+                let lb = [rev, beacon, dash, spec.com.y];
+                // Wheels by slot: front axle, other axles (outer), inner wheels of twin pairs.
+                let mut wheels: [Vec<(M4, [f32; 4], f32)>; 3] = [Vec::new(), Vec::new(), Vec::new()];
+                if let Some(a) = &spec.air {
+                    // Rotors: blades droop at rest, cone up and blur into a disc at speed.
+                    let sp = cab.rotor;
+                    let lift = sp * sp * (3.0 - 2.0 * sp);
+                    let tip = -1.3 + 1.55 * lift;
+                    let fade = clamp((sp - 0.3) / 0.35, 0.0, 0.86);
+                    let show = clamp((sp - 0.25) / 0.4, 0.0, 1.0);
+                    // The aft rotor is a mirror image of the forward one and has a slot of its own.
+                    for (k, (p, tilt, dir, phase)) in a.rotors.into_iter().enumerate() {
+                        let q = rot_x(-tilt).mul(Quat::axis_angle(V3::UP, dir * cab.rotor_ang + phase));
+                        wheels[k].push((body.mul(&M4::from_rt(q, p - spec.com)), [tip, fade, show, 0.0], 0.0));
+                    }
+                } else {
+                    for w in &v.wheels {
+                        let ax = &spec.axles[w.axle];
+                        let centre = w.attach + v3(0.0, w.d, 0.0);
                         let q = if w.side > 0.0 {
                             Quat::from_yaw(w.steer).mul(rot_x(-w.spin))
                         } else {
                             Quat::from_yaw(w.steer + PI).mul(rot_x(w.spin))
                         };
-                        wheels.push(body.mul(&M4::from_rt(q, centre + off)));
+                        let slot = if w.axle == 0 { 0 } else { 1 };
+                        wheels[slot].push((body.mul(&M4::from_rt(q, centre)), [0.0; 4], spec.wheel_r));
+                        if ax.dual {
+                            let off = v3(-w.side * spec.dual_gap, 0.0, 0.0);
+                            wheels[2].push((body.mul(&M4::from_rt(q, centre + off)), [0.0; 4], spec.wheel_r));
+                        }
                     }
                 }
                 // Local +Y of the wheel mesh points at the driver; a left turn is counter-clockwise.
@@ -1046,19 +1273,27 @@ impl Game {
                 let p = self.paint[vi];
                 (body, la, lb, wheels, steer_m, [p[0], p[1], p[2], 1.0])
             };
-            let base = MESH_VEH + vi as u32 * 4;
+            let base = MESH_VEH + vi as u32 * VEH_SLOTS;
             let own = vi == self.active && cockpit;
+            // Alpha above one marks the vehicle the player is sitting in.
+            let tint = if own { [tint[0], tint[1], tint[2], 2.0] } else { tint };
             let i = self.push_inst(&body, tint, la, lb);
-            let body_pass = if own { PASS_MAIN | PASS_SHADOW } else { ALL };
-            self.draw(base, i, 1, body_pass | TWO_SIDED);
-            self.draw(base + 1, i, 1, if own { PASS_MAIN } else { PASS_MAIN | PASS_MIRROR } | BLEND);
-            let first = (self.inst.len() / INST_F32) as u32;
-            for w in &wheels {
-                self.push_inst(w, white, zero, zero);
+            let body_pass = if own { PASS_MAIN | PASS_SHADOW | COCKPIT } else { ALL };
+            self.draw(base + SLOT_BODY, i, 1, body_pass | TWO_SIDED);
+            self.draw(base + SLOT_GLASS, i, 1, if own { PASS_MAIN | COCKPIT } else { PASS_MAIN | PASS_MIRROR } | BLEND);
+            for (slot, list) in [SLOT_WHEEL_F, SLOT_WHEEL_R, SLOT_WHEEL_I].into_iter().zip(wheels.iter()) {
+                if list.is_empty() {
+                    continue;
+                }
+                let first = (self.inst.len() / INST_F32) as u32;
+                for (m, la, h) in list {
+                    // Height of the part's origin above the ground, as for the body.
+                    self.push_inst(m, white, *la, [0.0, 0.0, 0.0, *h]);
+                }
+                self.draw(base + slot, first, list.len() as u32, ALL);
             }
-            self.draw(base + 2, first, wheels.len() as u32, ALL);
             let i = self.push_inst(&steer_m, white, zero, zero);
-            self.draw(base + 3, i, 1, PASS_MAIN);
+            self.draw(base + SLOT_STEER, i, 1, PASS_MAIN);
         }
 
         // --- Walker.
@@ -1071,13 +1306,13 @@ impl Game {
             let bob = (w.phase * 2.0).cos().abs() * 0.02 * clamp(w.speed, 0.0, 1.0);
             let torso = root.mul(&M4::translate(v3(0.0, bob, 0.0)));
             let parts: [(u32, V3, f32); 4] = [
-                (MESH_ARM, v3(-0.25, 1.4, 0.0), swing),
-                (MESH_ARM, v3(0.25, 1.4, 0.0), -swing),
-                (MESH_LEG, v3(-0.1, 0.84, 0.0), -swing),
-                (MESH_LEG, v3(0.1, 0.84, 0.0), swing),
+                (self.props + PROP_ARM, v3(-0.25, 1.4, 0.0), swing),
+                (self.props + PROP_ARM, v3(0.25, 1.4, 0.0), -swing),
+                (self.props + PROP_LEG, v3(-0.1, 0.84, 0.0), -swing),
+                (self.props + PROP_LEG, v3(0.1, 0.84, 0.0), swing),
             ];
             let i = self.push_inst(&torso, white, zero, zero);
-            self.draw(MESH_TORSO, i, 1, ALL);
+            self.draw(self.props + PROP_TORSO, i, 1, ALL);
             for (mesh, off, ang) in parts {
                 let m = torso.mul(&M4::from_rt(rot_x(ang), off));
                 let i = self.push_inst(&m, white, zero, zero);
@@ -1117,7 +1352,7 @@ impl Game {
                             let fade = 1.0 - n as f32 / 12.0;
                             let pulse = 0.55 + 0.45 * ((n as f32 * 0.35 - phase * TAU).sin() * 0.5 + 0.5);
                             let col = if leg.reverse { [1.0, 0.62, 0.2, 0.85 * fade * pulse] } else { [1.0, 1.0, 1.0, 0.85 * fade * pulse] };
-                            items.push((MESH_CHEVRON, m, col));
+                            items.push((self.props + PROP_CHEVRON, m, col));
                         }
                     }
                     if let Some((p, d, half, reverse)) = run.zone_marker() {
@@ -1136,7 +1371,7 @@ impl Game {
                         let hw = spec.half_width() + 0.25;
                         let m = M4::from_basis(right * hw, nrm, fwd * -hl, centre.v3(h + 0.04));
                         let pulse = 0.7 + 0.3 * (self.time * 3.0).sin();
-                        items.push((MESH_ZONE, m, [1.0, 1.0, 1.0, pulse]));
+                        items.push((self.props + PROP_ZONE, m, [1.0, 1.0, 1.0, pulse]));
                     }
                 }
             }
@@ -1192,8 +1427,17 @@ impl Game {
         h[hud::ENV] = self.env as f32;
         h[hud::ACCEL] = v.accel / 9.81;
         let cockpit = self.cam_mode == CAM_COCKPIT && !self.on_foot && (self.mode == MODE_LESSON || self.mode == MODE_FREE);
-        h[hud::MIRRORS] = b(cockpit);
+        h[hud::MIRRORS] = b(cockpit && spec.class != Class::Air);
         h[hud::MIRROR_KIND] = b(spec.class == Class::Large);
+        h[hud::BEACON] = b(cab.beacon);
+        h[hud::CAN_BEACON] = b(spec.beacon);
+        if spec.class == Class::Air {
+            let alt = self.altitude(a);
+            h[hud::AIR] = 1.0;
+            h[hud::ALT] = alt.max(0.0);
+            h[hud::ROTOR] = cab.rotor;
+            h[hud::LANDED] = b(alt < 0.05);
+        }
         let mut surf = 0.0f32;
         for w in &v.wheels {
             if w.contact {
@@ -1215,7 +1459,7 @@ impl Game {
             h[hud::X] = o.x;
             h[hud::Z] = o.z;
             h[hud::YAW] = v.yaw();
-            h[hud::CAN_EXIT] = b(self.mode == MODE_FREE && v.speed.abs() < 0.5);
+            h[hud::CAN_EXIT] = b(self.mode == MODE_FREE && v.speed.abs() < 0.5 && (spec.class != Class::Air || h[hud::LANDED] > 0.5));
         }
         if let Some(run) = &self.run {
             h[hud::SCORE] = run.score as f32;
@@ -1247,9 +1491,16 @@ impl Game {
                 s.push(',');
             }
             s.push_str(&format!(
-                "{{\"key\":\"{}\",\"large\":{},\"len\":{:.2},\"width\":{:.2},\"height\":{:.2},\"mass\":{:.0},\"turn\":{:.1},\"seats\":{},\"hybrid\":{},\"power\":{:.0},\"paint\":[{:.3},{:.3},{:.3}]}}",
+                "{{\"key\":\"{}\",\"lessons\":[{}],\"large\":{},\"air\":{},\"beacon\":{},\"paintable\":{},\"com\":[{:.4},{:.4},{:.4}],\"len\":{:.2},\"width\":{:.2},\"height\":{:.2},\"mass\":{:.0},\"turn\":{:.1},\"seats\":{},\"hybrid\":{},\"power\":{:.0},\"paint\":[{:.3},{:.3},{:.3}]}}",
                 v.key,
+                (0..crate::lesson::LESSON_KEYS.len()).map(|id| if crate::lesson::available(id, v) { "1" } else { "0" }).collect::<Vec<_>>().join(","),
                 v.class == Class::Large,
+                v.class == Class::Air,
+                v.beacon,
+                v.paintable,
+                v.com.x,
+                v.com.y,
+                v.com.z,
                 v.len,
                 v.width,
                 v.height,
@@ -1329,7 +1580,9 @@ impl Game {
                 .join(","),
         );
         s.push_str(&format!(
-            "]}},\"sizes\":{{\"globals\":{},\"slots\":{},\"inst\":{},\"hud\":{},\"vertex\":{}}}}}",
+            "]}},\"mesh\":{{\"vehicles\":{},\"slots\":{}}},\"sizes\":{{\"globals\":{},\"slots\":{},\"inst\":{},\"hud\":{},\"vertex\":{}}}}}",
+            MESH_VEH,
+            VEH_SLOTS,
             GLOBALS_F32,
             CAM_SLOTS,
             INST_F32,
@@ -1438,7 +1691,7 @@ mod tests {
     fn frames_run_in_every_mode() {
         let mut g = Game::new();
         assert!(g.meta.starts_with('{') && g.meta.ends_with('}'));
-        assert_eq!(g.mesh_table.len() / 4, 26);
+        assert_eq!(g.mesh_table.len() as u32 / 4, MESH_VEH + g.specs.len() as u32 * VEH_SLOTS + 5);
         for _ in 0..30 {
             g.frame(1.0 / 60.0, 1.7);
         }

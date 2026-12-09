@@ -348,6 +348,7 @@ async function start(fullscreen) {
       strings: strings.default,
       lang: document.documentElement.lang,
       wasmUrl: new URL(__ENGINE_WASM__, import.meta.url).href,
+      modelsUrl: new URL('../m/', import.meta.url).href,
       appName: data.name,
       onExit: () => {
         game = null;

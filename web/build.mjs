@@ -394,7 +394,7 @@ const precache = offline.map((f) => f.replace(/(^|\/)index\.html$/, '$1') || './
 let version = createHash('sha256');
 for (const f of offline) version.update(f).update(await fs.readFile(path.join(dist, f)));
 version = version.digest('hex').slice(0, 12);
-const sw = (await fs.readFile(path.join(src, 'site/sw.js'), 'utf8')).replaceAll('__VERSION__', version).replaceAll('__PRECACHE__', JSON.stringify(precache));
+const sw = (await fs.readFile(path.join(src, 'site/sw.js'), 'utf8')).replaceAll('__VERSION__', version).replaceAll('__PRECACHE__', JSON.stringify(precache)).replaceAll('__MODELS__', JSON.stringify(files.filter((f) => f.startsWith('m/')).map((f) => f.slice(2))));
 await write('sw.js', (await transform(sw, { minify: true, target: 'es2022', charset: 'utf8' })).code);
 
 // --- Report ----------------------------------------------------------------------------------

@@ -1,6 +1,6 @@
 // HUD, menus and dialogs. Plain DOM, built once and updated only when values change.
 
-import { CMD, HUD, MODE } from './engine.js';
+import { CMD, HUD, MODE, stepsFor } from './engine.js';
 import { WHEEL_LOCK } from './input.js';
 
 const ICONS = {
@@ -12,6 +12,9 @@ const ICONS = {
   horn: '<path d="M4 10v4h3l5 4V6l-5 4Z"/><path d="M15.5 9a4.5 4.5 0 0 1 0 6M18 6.5a8 8 0 0 1 0 11"/>',
   camera: '<path d="M4 8.5A1.5 1.5 0 0 1 5.5 7H8l1.4-2h5.2L16 7h2.5A1.5 1.5 0 0 1 20 8.5v9a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 17.500Z"/><circle cx="12" cy="13" r="3.3"/>',
   pause: '<path d="M8.5 5.5v13M15.5 5.5v13"/>',
+  beacon: '<path d="M7.5 17v-4.5a4.5 4.5 0 0 1 9 0V17"/><path d="M5 17h14v3H5Z"/><path d="M12 3v2M4.5 6.5 6 8M19.500 6.500 18 8"/>',
+  up: '<path d="m6 14 6-6 6 6"/>',
+  down: '<path d="m6 10 6 6 6-6"/>',
   left: '<path d="M11 5 4 12l7 7v-4.2h9V9.200h-9Z"/>',
   right: '<path d="m13 5 7 7-7 7v-4.2H4V9.200h9Z"/>',
   settings: '<circle cx="12" cy="12" r="3"/><path d="M19.400 13.500a7.600 7.600 0 0 0 0-3l2-1.500-2-3.400-2.300.9a7.600 7.600 0 0 0-2.600-1.500L14 2.500h-4l-.500 2.500a7.600 7.600 0 0 0-2.600 1.500l-2.300-.9-2 3.400 2 1.500a7.600 7.600 0 0 0 0 3l-2 1.500 2 3.400 2.300-.9a7.600 7.600 0 0 0 2.600 1.500l.500 2.500h4l.500-2.500a7.600 7.600 0 0 0 2.600-1.500l2.300.9 2-3.400Z"/>',
@@ -209,6 +212,7 @@ export class UI {
       { class: 'wd-switches' },
       this.button('hazard', 'hazard', t('ctl.hazard'), cmd(CMD.HAZARD), { key: 'H', class: 'is-red', toggle: true }),
       this.button('lights', 'lights', t('ctl.lights'), cmd(CMD.LIGHTS), { key: 'L', toggle: true }),
+      this.button('beacon', 'beacon', t('ctl.beacon'), cmd(CMD.BEACON), { key: 'G', class: 'is-red wd-beacon', toggle: true }),
       this.button('horn', 'horn', t('ctl.horn'), cmd(CMD.HORN), { key: 'K' }),
       this.button('belt', 'belt', t('ctl.belt'), cmd(CMD.BELT), { key: 'B', toggle: true }),
       this.button('pbrake', 'pbrake', t('ctl.pbrake'), cmd(CMD.PBRAKE), { key: 'P', class: 'is-red', toggle: true }),
@@ -234,12 +238,18 @@ export class UI {
     this.input.bindPedal(accel, 'accel');
     this.ctl.brake = brake;
     this.ctl.accel = accel;
+    const up = this.button('liftUp', 'up', t('ctl.climb'), () => {}, { key: 'U' });
+    const down = this.button('liftDown', 'down', t('ctl.descend'), () => {}, { key: 'J' });
+    this.input.bindPedal(up, 'up');
+    this.input.bindPedal(down, 'down');
+    const lift = h('div', { class: 'wd-lift wd-air-only' }, up, down);
     this.exitBtn = h('button', { type: 'button', class: 'wd-pill is-ghost wd-free-only', icon: 'door', on: { click: cmd(CMD.EXIT) } });
     this.exitBtn.append(t('ctl.exit'));
     const right = h(
       'div',
       { class: 'wd-side is-right wd-drive-only' },
       this.exitBtn,
+      lift,
       this.button('sigR', 'right', t('ctl.signal_r'), cmd(CMD.SIGNAL, -1), { key: 'X', class: 'wd-sig', toggle: true }),
       h('div', { class: 'wd-pedals wd-touch-only' }, brake, accel),
     );
@@ -408,6 +418,10 @@ export class UI {
     on('pbrake', hud[HUD.PBRAKE] > 0.5);
     on('engine', hud[HUD.ENGINE] > 0.5);
     on('horn', hud[HUD.HORN] > 0.5);
+    on('beacon', hud[HUD.BEACON] > 0.5);
+    this.set('canBeacon', hud[HUD.CAN_BEACON] > 0.5, (v) => (this.ctl.beacon.hidden = !v));
+    const air = hud[HUD.AIR] > 0.5;
+    this.set('air', air, (v) => (this.root.dataset.air = v ? '1' : '0'));
     const gear = hud[HUD.GEAR];
     this.set('gear', gear, (g) =>
       this.gears.forEach((b, i) => {
@@ -419,10 +433,11 @@ export class UI {
     // The keyboard reminder has done its job once the car moves.
     if (!this.keysHint.hidden && hud[HUD.SPEED] > 3) this.keysHint.hidden = true;
     const engineOn = hud[HUD.ENGINE] > 0.5;
-    const state = !engineOn ? 'off' : hud[HUD.EV_MODE] > 0.5 ? 'ev' : 'ready';
+    // A helicopter shows its height above the ground in place of the drive state.
+    const state = air ? `alt:${Math.round(hud[HUD.ALT])}` : !engineOn ? 'off' : hud[HUD.EV_MODE] > 0.5 ? 'ev' : 'ready';
     this.set('state', state, (v) => {
-      this.state.textContent = t(`hud.${v}`);
-      this.state.classList.toggle('is-on', v !== 'off');
+      this.state.textContent = air ? t('hud.alt', { n: v.slice(4) }) : t(`hud.${v}`);
+      this.state.classList.toggle('is-on', air ? engineOn : v !== 'off');
     });
     if (frame % 2 === 0) {
       const rpm = engineOn && state !== 'ev' ? Math.min(1, hud[HUD.RPM] / Math.max(1, hud[HUD.MAX_RPM])) : 0;
@@ -456,7 +471,7 @@ export class UI {
       const stepIdx = Math.min(hud[HUD.STEP], steps - 1);
       const l = this.meta.lessons[hud[HUD.LESSON]];
       const veh = this.meta.vehicles[hud[HUD.VEHICLE]];
-      const keys = l ? (veh && veh.large ? l.large : l.car) : null;
+      const keys = stepsFor(this.meta, hud[HUD.VEHICLE], hud[HUD.LESSON]);
       const key = keys ? keys[stepIdx] : '';
       this.set('step', `${hud[HUD.LESSON]}:${stepIdx}:${steps}:${key}`, () => {
         this.stepNo.textContent = `${stepIdx + 1}/${steps}`;
@@ -599,11 +614,11 @@ export class UI {
     if (!s) return;
     const v = meta.vehicles[s.vehicle];
     this.items.forEach(({ b, tag, sub, l }, i) => {
-      const keys = v.large ? l.large : l.car;
+      const keys = stepsFor(meta, s.vehicle, i);
       const best = s.best(l.key, v.large);
       b.setAttribute('aria-pressed', this.selected === i ? 'true' : 'false');
       b.classList.toggle('is-off', !keys);
-      sub.textContent = keys ? t('menu.steps', { n: keys.length }) : t('menu.cars_only');
+      sub.textContent = keys ? t('menu.steps', { n: keys.length }) : t(v.large && !l.large ? 'menu.cars_only' : 'menu.na');
       tag.hidden = !best;
       if (best) {
         tag.textContent = best.passed ? `${t('menu.passed')} ${best.best}` : t('menu.best', { n: best.best });
@@ -612,7 +627,7 @@ export class UI {
     });
     this.freeItem.setAttribute('aria-pressed', this.selected < 0 ? 'true' : 'false');
     const l = this.selected >= 0 ? meta.lessons[this.selected] : null;
-    const ok = !l || !!(v.large ? l.large : l.car);
+    const ok = !l || !!stepsFor(meta, s.vehicle, this.selected);
     this.dTitle.textContent = l ? `${this.selected + 1}. ${t(`lesson.${l.key}`)}` : t('menu.free');
     this.dDesc.textContent = l ? t(`lesson.${l.key}.desc`) : t('menu.free.desc');
     this.dNote.hidden = ok;
@@ -629,6 +644,7 @@ export class UI {
       h('li', null, `${t('spec.turn')} `, h('b', { text: `${num(v.turn, 1)} m` })),
       h('li', null, `${t('spec.mass')} `, h('b', { text: `${num(v.mass, 0)} kg` })),
     );
+    this.swatches.hidden = v.paintable === false;
     this.swatchEls.forEach((b, i) => b.setAttribute('aria-pressed', i === s.paint ? 'true' : 'false'));
     const u = s.user;
     this.userChip.hidden = !u;

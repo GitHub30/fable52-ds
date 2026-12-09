@@ -24,6 +24,7 @@ const KEY_COMMANDS = {
   KeyC: ['CAMERA', -1],
   KeyF: ['EXIT', 0],
   KeyR: ['RESET', 0],
+  KeyG: ['BEACON', 0],
 };
 
 export class Input {
@@ -44,7 +45,7 @@ export class Input {
     this.wheelAngle = 0; // radians, + = clockwise (right)
     this.wheelGrab = null;
     this.btnSteer = 0;
-    this.pedal = { accel: 0, brake: 0 };
+    this.pedal = { accel: 0, brake: 0, up: 0, down: 0 };
     this.stick = { x: 0, y: 0, id: null, ox: 0, oy: 0 };
     this.run = false;
     this.lookId = null;
@@ -71,6 +72,8 @@ export class Input {
     this.keys.clear();
     this.pedal.accel = 0;
     this.pedal.brake = 0;
+    this.pedal.up = 0;
+    this.pedal.down = 0;
     this.btnSteer = 0;
     this.wheelGrab = null;
     this.stick.id = null;
@@ -98,7 +101,7 @@ export class Input {
     if (!this.enabled) return;
     const t = e.target;
     if (t instanceof HTMLElement && (t.tagName === 'INPUT' || t.tagName === 'SELECT' || t.tagName === 'TEXTAREA')) return;
-    const drive = ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'KeyW', 'KeyA', 'KeyS', 'KeyD', 'Space', 'ShiftLeft', 'ShiftRight'];
+    const drive = ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'KeyW', 'KeyA', 'KeyS', 'KeyD', 'Space', 'ShiftLeft', 'ShiftRight', 'KeyU', 'KeyJ', 'PageUp', 'PageDown'];
     if (drive.includes(e.code)) {
       // Leave Space and arrows to a focused button or slider.
       if (t instanceof HTMLElement && t !== document.body && (e.code === 'Space' || e.code.startsWith('Arrow')) && t.closest('.wd-modal')) return;
@@ -339,6 +342,7 @@ export class Input {
     // Pixels of look per second, so the camera turns at the same rate at any frame rate.
     out.lookDx += dz(pad.axes[2] || 0) * 840 * dt;
     out.lookDy += dz(pad.axes[3] || 0) * 600 * dt;
+    out.lift += (b(12) > 0.5 ? 1 : 0) - (b(13) > 0.5 ? 1 : 0);
     const map = [
       [2, 'ENGINE', 0],
       [0, 'PBRAKE', 0],
@@ -360,7 +364,7 @@ export class Input {
 
   // --- Per frame ------------------------------------------------------------------------
 
-  /** @returns {{steer:number, throttle:number, brake:number, walkF:number, walkS:number, run:number, lookDx:number, lookDy:number}} */
+  /** @returns {{steer:number, throttle:number, brake:number, walkF:number, walkS:number, run:number, lift:number, lookDx:number, lookDy:number}} */
   update(dt, speedKmh) {
     const k = this.keys;
     const has = (...codes) => codes.some((c) => k.has(c));
@@ -394,6 +398,8 @@ export class Input {
       walkF: (has('ArrowUp', 'KeyW') ? 1 : 0) - (has('ArrowDown', 'KeyS') ? 1 : 0) + this.stick.y,
       walkS: (has('ArrowRight', 'KeyD') ? 1 : 0) - (has('ArrowLeft', 'KeyA') ? 1 : 0) + this.stick.x,
       run: has('ShiftLeft', 'ShiftRight') || this.run ? 1 : 0,
+      // Helicopter: climb and descend.
+      lift: (has('KeyU', 'PageUp') ? 1 : 0) - (has('KeyJ', 'PageDown') ? 1 : 0) + (this.pedal.up ? 1 : 0) - (this.pedal.down ? 1 : 0),
       lookDx: this.lookDx,
       lookDy: this.lookDy,
     };
@@ -402,6 +408,7 @@ export class Input {
     this.pollPad(out, dt);
     out.walkF = clamp(out.walkF, -1, 1);
     out.walkS = clamp(out.walkS, -1, 1);
+    out.lift = clamp(out.lift, -1, 1);
     return out;
   }
 

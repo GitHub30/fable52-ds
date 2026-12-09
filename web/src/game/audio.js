@@ -108,6 +108,45 @@ export class Sound {
     }
     hg.connect(master);
     this.horn = hg;
+
+    // Siren: one oscillator whose pitch is stepped or swept from update().
+    const so = ctx.createOscillator();
+    so.type = 'square';
+    const sf = ctx.createBiquadFilter();
+    sf.type = 'bandpass';
+    sf.frequency.value = 1100;
+    sf.Q.value = 0.9;
+    const sg = ctx.createGain();
+    sg.gain.value = 0;
+    so.connect(sf).connect(sg).connect(master);
+    so.start();
+    this.siren = { o: so, g: sg };
+
+    // Rotor: low noise chopped at the rate the blades pass, and a turbine whine.
+    const rn = noiseSrc('lowpass', 240, 0.8);
+    const chop = ctx.createOscillator();
+    chop.type = 'sine';
+    const depth = ctx.createGain();
+    depth.gain.value = 0;
+    chop.connect(depth).connect(rn.g.gain);
+    chop.start();
+    const to = ctx.createOscillator();
+    to.type = 'sawtooth';
+    const tf = ctx.createBiquadFilter();
+    tf.type = 'bandpass';
+    tf.frequency.value = 2600;
+    tf.Q.value = 4;
+    const tg = ctx.createGain();
+    tg.gain.value = 0;
+    to.connect(tf).connect(tg).connect(master);
+    to.start();
+    this.rotor = { n: rn, chop, depth, o: to, g: tg };
+  }
+
+  /** @param {{ key: string, large: boolean, air?: boolean }} v the vehicle in use */
+  setVehicle(v) {
+    this.large = !!v.large;
+    this.kind = v.air ? 'heli' : v.key;
   }
 
   setVolume(v) {
@@ -189,7 +228,7 @@ export class Sound {
     if (!ctx || ctx.state !== 'running') return;
     const t = ctx.currentTime;
     const set = (param, v, tc = 0.06) => param.setTargetAtTime(v, t, tc);
-    const on = active && hud[HUD.ENGINE] > 0.5 && hud[HUD.ON_FOOT] < 0.5;
+    const on = active && this.kind !== 'heli' && hud[HUD.ENGINE] > 0.5 && hud[HUD.ON_FOOT] < 0.5;
     const ev = hud[HUD.EV_MODE] > 0.5;
     const rpm = Math.max(500, hud[HUD.RPM]);
     const load = hud[HUD.LOAD];
@@ -207,6 +246,20 @@ export class Sound {
     set(this.road.f.frequency, 300 + speed * 9);
     set(this.skid.g.gain, active ? Math.min(0.5, hud[HUD.SKID] * 0.6) : 0, 0.04);
     set(this.horn.gain, active && hud[HUD.HORN] > 0.5 ? 0.16 : 0, 0.015);
+
+    // Emergency vehicles: the two-tone of a patrol car, the rising wail of a fire engine.
+    const wail = active && this.kind !== 'heli' && hud[HUD.BEACON] > 0.5 && hud[HUD.ON_FOOT] < 0.5;
+    if (wail) {
+      const f = this.kind === 'fire' ? 420 + 380 * Math.abs(Math.sin(t * 0.55)) : t % 1.3 < 0.65 ? 960 : 770;
+      set(this.siren.o.frequency, f, this.kind === 'fire' ? 0.05 : 0.008);
+    }
+    set(this.siren.g.gain, wail ? 0.045 : 0, 0.05);
+    const spin = active ? hud[HUD.ROTOR] : 0;
+    set(this.rotor.chop.frequency, 1 + 10.25 * spin);
+    set(this.rotor.n.g.gain, 0.55 * spin, 0.1);
+    set(this.rotor.depth.gain, 0.4 * spin, 0.1);
+    set(this.rotor.o.frequency, 300 + 2300 * spin, 0.1);
+    set(this.rotor.g.gain, 0.02 * spin, 0.1);
 
     const blink = hud[HUD.BLINK];
     if (active && blink !== this.prev.blink) this.beep(blink > 0.5 ? 1250 : 950, 0.02, 'square', 0.06);

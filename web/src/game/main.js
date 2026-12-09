@@ -1,6 +1,6 @@
 // Game entry: owns the frame loop and connects engine, renderer, input, sound and UI.
 
-import { CMD, HUD, MODE, loadEngine } from './engine.js';
+import { CMD, HUD, MODE, loadEngine, stepsFor } from './engine.js';
 import { Renderer, webgpuSupported } from './renderer.js';
 import { Input } from './input.js';
 import { Sound } from './audio.js';
@@ -190,6 +190,7 @@ class Game {
   createRenderer(quality) {
     return Renderer.create(this.canvas, this.engine, {
       quality,
+      modelsUrl: this.opts.modelsUrl,
       onLost: () => {
         if (!this.destroyed) this.ui.showError(this.t('err.lost'), true);
       },
@@ -353,7 +354,7 @@ class Game {
     this.setDriving(true); // controls are live before the next frame is drawn
     this.ui.focusView(false);
     x.command(CMD.CAMERA, clampInt(store.settings().cam, 0, 2, 0));
-    this.sound.large = !!this.meta.vehicles[this.vehicle].large;
+    this.sound.setVehicle(this.meta.vehicles[this.vehicle]);
     this.lastT = performance.now();
     enterFullscreen();
     this.applySteer(store.settings().steer, true);
@@ -377,9 +378,9 @@ class Game {
 
   next() {
     const hud = this.engine.hud();
-    const large = !!this.meta.vehicles[Math.round(hud[HUD.VEHICLE])].large;
+    const veh = Math.round(hud[HUD.VEHICLE]);
     const cur = Math.round(hud[HUD.LESSON]);
-    const i = this.meta.lessons.findIndex((l, n) => n > cur && (large ? l.large : l.car));
+    const i = this.meta.lessons.findIndex((l, n) => n > cur && stepsFor(this.meta, veh, n));
     if (i < 0) {
       this.toMenu();
       return;
@@ -499,8 +500,8 @@ class Game {
     const { x } = this.engine;
     let hud = this.engine.hud();
     const inp = this.input.update(dt, hud[HUD.SPEED]);
-    if (this.driving) x.set_input(inp.steer, inp.throttle, inp.brake, inp.walkF, inp.walkS, inp.run);
-    else x.set_input(0, 0, 0, 0, 0, 0);
+    if (this.driving) x.set_input(inp.steer, inp.throttle, inp.brake, inp.walkF, inp.walkS, inp.run, inp.lift || 0);
+    else x.set_input(0, 0, 0, 0, 0, 0, 0);
     if (!this.paused && (inp.lookDx || inp.lookDy)) x.look(inp.lookDx * LOOK_SCALE, inp.lookDy * LOOK_SCALE);
 
     x.frame(dt, r.aspect);
@@ -542,7 +543,7 @@ class Game {
       const veh = Math.round(hud[HUD.VEHICLE]);
       if (veh !== p.vehicle) {
         p.vehicle = veh;
-        this.sound.large = !!this.meta.vehicles[veh].large;
+        this.sound.setVehicle(this.meta.vehicles[veh]);
       }
     }
     // Tilt steering that never delivers a reading (no sensor, permission dismissed).
@@ -578,7 +579,7 @@ class Game {
       this.sound.cue(passed ? 'pass' : 'fail');
       this.refreshMenu();
     }
-    const hasNext = this.meta.lessons.some((l, i) => i > cur && (large ? l.large : l.car));
+    const hasNext = this.meta.lessons.some((l, i) => i > cur && stepsFor(this.meta, Math.round(hud[HUD.VEHICLE]), i));
     this.ui.showResult({ demo, passed, failed, score, time, log, best, hasNext });
   }
 }

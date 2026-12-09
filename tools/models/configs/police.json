@@ -1,0 +1,25 @@
+{
+ "key": "police",
+ "sources": [
+  {
+   "file": "../../../github30/knives-out/src/assets/police_crown_osaka_game.glb"
+  }
+ ],
+ "materials": {
+  "M_Body": {
+   "kind": "coat"
+  }
+ },
+ "lamps": [
+  {
+   "mat": "lens_red",
+   "max": [
+    9,
+    9,
+    -2.0
+   ],
+   "lamp": "beacon"
+  }
+ ],
+ "effort": 4
+}

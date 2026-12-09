@@ -11,6 +11,8 @@ use crate::world_mesh::atlas_quad;
 pub enum Class {
     Car,
     Large,
+    /// Helicopter: flies in free roaming, takes no lessons.
+    Air,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -20,6 +22,7 @@ pub enum Body {
     TruckMid,
     TruckLarge,
     Bus,
+    Heli,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -32,6 +35,20 @@ pub struct Axle {
     /// Share of the total brake force on this axle.
     pub brake: f32,
     pub pbrake: bool,
+}
+
+/// Tandem-rotor helicopter data.
+#[derive(Clone, Copy, Debug)]
+pub struct Air {
+    /// Rotor hubs: position in design coordinates, forward tilt of the shaft (rad),
+    /// turning direction and phase.
+    pub rotors: [(V3, f32, f32, f32); 2],
+    pub rotor_r: f32,
+    /// Rotor speed at full power (rad/s).
+    pub rotor_speed: f32,
+    pub max_speed: f32,
+    pub max_climb: f32,
+    pub ceiling: f32,
 }
 
 #[derive(Clone, Debug)]
@@ -48,6 +65,8 @@ pub struct Spec {
     pub axles: Vec<Axle>,
     pub wheel_r: f32,
     pub wheel_w: f32,
+    /// Distance between the two wheels of a twin pair.
+    pub dual_gap: f32,
     pub mass: f32,
     /// Centre of mass in design coordinates.
     pub com: V3,
@@ -79,6 +98,11 @@ pub struct Spec {
     pub idle_rpm: f32,
     pub max_rpm: f32,
     pub seats: u8,
+    /// Emergency vehicle with warning lights and a siren.
+    pub beacon: bool,
+    /// The body colour can be chosen (not for liveried vehicles).
+    pub paintable: bool,
+    pub air: Option<Air>,
 }
 
 impl Spec {
@@ -119,6 +143,7 @@ pub fn specs() -> Vec<Spec> {
             ],
             wheel_r: 0.33,
             wheel_w: 0.205,
+            dual_gap: 0.0,
             mass: 1400.0,
             com: v3(0.0, 0.54, -0.22),
             wheelbase: wb,
@@ -144,6 +169,9 @@ pub fn specs() -> Vec<Spec> {
             idle_rpm: 1000.0,
             max_rpm: 5200.0,
             seats: 5,
+            beacon: false,
+            paintable: true,
+            air: None,
         });
     }
     // --- Kei tall wagon.
@@ -165,6 +193,7 @@ pub fn specs() -> Vec<Spec> {
             ],
             wheel_r: 0.275,
             wheel_w: 0.155,
+            dual_gap: 0.0,
             mass: 930.0,
             com: v3(0.0, 0.6, -0.2),
             wheelbase: wb,
@@ -190,6 +219,9 @@ pub fn specs() -> Vec<Spec> {
             idle_rpm: 850.0,
             max_rpm: 6500.0,
             seats: 4,
+            beacon: false,
+            paintable: true,
+            air: None,
         });
     }
     // --- Medium truck (4 t class).
@@ -214,6 +246,7 @@ pub fn specs() -> Vec<Spec> {
             ],
             wheel_r: 0.41,
             wheel_w: 0.235,
+            dual_gap: 0.265,
             mass: 4800.0,
             com: v3(0.0, 1.0, (fa + ra) * 0.5 - 0.35),
             wheelbase: wb,
@@ -239,6 +272,9 @@ pub fn specs() -> Vec<Spec> {
             idle_rpm: 650.0,
             max_rpm: 3000.0,
             seats: 3,
+            beacon: false,
+            paintable: true,
+            air: None,
         });
     }
     // --- Large truck (12 m, three axles).
@@ -258,11 +294,12 @@ pub fn specs() -> Vec<Spec> {
             rear: front + 11.95,
             axles: vec![
                 Axle { z: fa, track, steer: true, drive: false, dual: false, brake: 0.36, pbrake: false },
-                Axle { z: ra - 0.66, track: 1.86, steer: false, drive: true, dual: true, brake: 0.32, pbrake: true },
-                Axle { z: ra + 0.66, track: 1.86, steer: false, drive: false, dual: true, brake: 0.32, pbrake: true },
+                Axle { z: ra - 0.66, track: 2.17, steer: false, drive: true, dual: true, brake: 0.32, pbrake: true },
+                Axle { z: ra + 0.66, track: 2.17, steer: false, drive: false, dual: true, brake: 0.32, pbrake: true },
             ],
             wheel_r: 0.5,
             wheel_w: 0.28,
+            dual_gap: 0.31,
             mass: 9800.0,
             com: v3(0.0, 1.22, (fa + ra) * 0.5 - 0.7),
             wheelbase: 7.2,
@@ -278,16 +315,19 @@ pub fn specs() -> Vec<Spec> {
             susp_freq: 1.75,
             susp_damp: 0.62,
             susp_bump: 0.1,
-            eye: v3(0.7, 2.42, fa - 0.3),
-            steer_pos: v3(0.7, 1.98, fa - 0.86),
-            steer_tilt: 55.0 * DEG,
+            eye: v3(0.52, 2.46, fa - 0.1),
+            steer_pos: v3(0.52, 1.975, fa - 0.495),
+            steer_tilt: 63.0 * DEG,
             steer_r: 0.235,
-            mirrors: [v3(0.0, 3.2, front + 11.85), v3(-1.55, 2.5, fa - 1.1), v3(1.55, 2.5, fa - 1.1)],
+            mirrors: [v3(0.0, 3.2, front + 11.85), v3(-1.52, 2.635, fa - 1.08), v3(1.52, 2.635, fa - 1.08)],
             paint: [0.95, 0.95, 0.93],
             hybrid: false,
             idle_rpm: 550.0,
             max_rpm: 2400.0,
             seats: 2,
+            beacon: false,
+            paintable: true,
+            air: None,
         });
     }
     // --- Large bus.
@@ -311,6 +351,7 @@ pub fn specs() -> Vec<Spec> {
             ],
             wheel_r: 0.48,
             wheel_w: 0.27,
+            dual_gap: 0.3,
             mass: 9600.0,
             com: v3(0.0, 1.15, (fa + ra) * 0.5 + 0.6),
             wheelbase: 5.3,
@@ -336,6 +377,215 @@ pub fn specs() -> Vec<Spec> {
             idle_rpm: 600.0,
             max_rpm: 2500.0,
             seats: 30,
+            beacon: false,
+            paintable: true,
+            air: None,
+        });
+    }
+    // --- Large minivan.
+    {
+        let wb = 3.0;
+        v.push(Spec {
+            key: "minivan",
+            class: Class::Car,
+            body: Body::Kei,
+            len: 4.995,
+            width: 1.85,
+            height: 1.935,
+            front: -2.45,
+            rear: 2.545,
+            axles: vec![
+                Axle { z: -wb * 0.5, track: 1.6, steer: true, drive: true, dual: false, brake: 0.64, pbrake: false },
+                Axle { z: wb * 0.5, track: 1.61, steer: false, drive: false, dual: false, brake: 0.36, pbrake: true },
+            ],
+            wheel_r: 0.364,
+            wheel_w: 0.225,
+            dual_gap: 0.0,
+            mass: 2180.0,
+            com: v3(0.0, 0.68, -0.18),
+            wheelbase: wb,
+            rear_z: wb * 0.5,
+            max_steer: steer_for_radius(5.9, wb, 1.6),
+            wheel_lock: 2.9 * PI,
+            drive_force: 7400.0,
+            power: 140_000.0,
+            creep_force: 1400.0,
+            creep_speed: 2.2,
+            brake_force: 21_000.0,
+            drag: 0.62,
+            susp_freq: 1.35,
+            susp_damp: 0.55,
+            susp_bump: 0.09,
+            eye: v3(0.41, 1.5, -0.42),
+            steer_pos: v3(0.41, 1.17, -0.93),
+            steer_tilt: 30.0 * DEG,
+            steer_r: 0.185,
+            mirrors: [v3(0.0, 1.62, -0.9), v3(-1.04, 1.22, -1.2), v3(1.04, 1.22, -1.2)],
+            paint: [0.93, 0.93, 0.92],
+            hybrid: true,
+            idle_rpm: 950.0,
+            max_rpm: 5600.0,
+            seats: 7,
+            beacon: false,
+            paintable: true,
+            air: None,
+        });
+    }
+    // --- Police patrol car (sedan).
+    {
+        let wb = 2.92;
+        let track = 1.544;
+        v.push(Spec {
+            key: "police",
+            class: Class::Car,
+            body: Body::Hatch,
+            len: 4.907,
+            width: 1.84,
+            height: 1.74,
+            front: -2.361,
+            rear: 2.546,
+            axles: vec![
+                Axle { z: -wb * 0.5, track, steer: true, drive: false, dual: false, brake: 0.62, pbrake: false },
+                Axle { z: wb * 0.5, track, steer: false, drive: true, dual: false, brake: 0.38, pbrake: true },
+            ],
+            wheel_r: 0.334,
+            wheel_w: 0.216,
+            dual_gap: 0.0,
+            mass: 1760.0,
+            com: v3(0.0, 0.56, -0.12),
+            wheelbase: wb,
+            rear_z: wb * 0.5,
+            max_steer: steer_for_radius(5.3, wb, track),
+            wheel_lock: 2.8 * PI,
+            drive_force: 8200.0,
+            power: 180_000.0,
+            creep_force: 1150.0,
+            creep_speed: 2.3,
+            brake_force: 18_000.0,
+            drag: 0.42,
+            susp_freq: 1.5,
+            susp_damp: 0.58,
+            susp_bump: 0.085,
+            eye: v3(0.37, 1.16, 0.22),
+            steer_pos: v3(0.37, 0.92, -0.33),
+            steer_tilt: 24.0 * DEG,
+            steer_r: 0.185,
+            mirrors: [v3(0.0, 1.27, -0.42), v3(-1.0, 0.99, -0.82), v3(1.0, 0.99, -0.82)],
+            paint: [1.0, 1.0, 1.0],
+            hybrid: false,
+            idle_rpm: 750.0,
+            max_rpm: 6200.0,
+            seats: 5,
+            beacon: true,
+            paintable: false,
+            air: None,
+        });
+    }
+    // --- Fire engine (pumper).
+    {
+        let wb = 2.82;
+        let track = 1.55;
+        let front = -2.711;
+        v.push(Spec {
+            key: "fire",
+            class: Class::Large,
+            body: Body::TruckMid,
+            len: 6.013,
+            width: 2.2,
+            height: 3.04,
+            front,
+            rear: front + 6.013,
+            axles: vec![
+                Axle { z: -wb * 0.5, track, steer: true, drive: false, dual: false, brake: 0.5, pbrake: false },
+                Axle { z: wb * 0.5, track: 1.63, steer: false, drive: true, dual: true, brake: 0.5, pbrake: true },
+            ],
+            wheel_r: 0.385,
+            wheel_w: 0.21,
+            dual_gap: 0.24,
+            mass: 7200.0,
+            com: v3(0.0, 1.08, 0.12),
+            wheelbase: wb,
+            rear_z: wb * 0.5,
+            max_steer: steer_for_radius(6.1, wb, track),
+            wheel_lock: 3.8 * PI,
+            drive_force: 12_500.0,
+            power: 180_000.0,
+            creep_force: 3600.0,
+            creep_speed: 2.0,
+            brake_force: 58_000.0,
+            drag: 2.2,
+            susp_freq: 1.7,
+            susp_damp: 0.6,
+            susp_bump: 0.09,
+            eye: v3(0.52, 2.02, -1.62),
+            steer_pos: v3(0.52, 1.64, -2.12),
+            steer_tilt: 48.0 * DEG,
+            steer_r: 0.22,
+            mirrors: [v3(0.0, 2.3, front + 5.95), v3(-1.2, 2.0, -2.45), v3(1.2, 2.0, -2.45)],
+            paint: [1.0, 1.0, 1.0],
+            hybrid: false,
+            idle_rpm: 650.0,
+            max_rpm: 3000.0,
+            seats: 5,
+            beacon: true,
+            paintable: false,
+            air: None,
+        });
+    }
+    // --- Tandem-rotor transport helicopter.
+    {
+        let front = -7.87;
+        v.push(Spec {
+            key: "heli",
+            class: Class::Air,
+            body: Body::Heli,
+            len: 15.74,
+            width: 3.74,
+            height: 5.8,
+            front,
+            rear: front + 15.74,
+            axles: vec![
+                Axle { z: -2.4, track: 2.8, steer: false, drive: false, dual: false, brake: 0.5, pbrake: true },
+                Axle { z: 4.45, track: 2.6, steer: false, drive: false, dual: false, brake: 0.5, pbrake: true },
+            ],
+            wheel_r: 0.32,
+            wheel_w: 0.2,
+            dual_gap: 0.0,
+            mass: 12_000.0,
+            com: v3(0.0, 2.1, 0.4),
+            wheelbase: 6.85,
+            rear_z: 4.45,
+            max_steer: 0.6,
+            wheel_lock: PI,
+            drive_force: 0.0,
+            power: 5_400_000.0,
+            creep_force: 0.0,
+            creep_speed: 0.0,
+            brake_force: 90_000.0,
+            drag: 4.0,
+            susp_freq: 1.6,
+            susp_damp: 0.7,
+            susp_bump: 0.2,
+            eye: v3(0.6, 2.35, -6.0),
+            steer_pos: v3(0.6, 1.7, -6.6),
+            steer_tilt: 70.0 * DEG,
+            steer_r: 0.1,
+            mirrors: [v3(0.0, 2.6, front + 15.6), v3(-1.9, 2.2, -5.0), v3(1.9, 2.2, -5.0)],
+            paint: [1.0, 1.0, 1.0],
+            hybrid: false,
+            idle_rpm: 0.0,
+            max_rpm: 225.0,
+            seats: 55,
+            beacon: false,
+            paintable: false,
+            air: Some(Air {
+                rotors: [(v3(0.0, 4.5, -5.75), 0.0873, 1.0, 0.0), (v3(0.0, 5.6, 6.15), 0.0436, -1.0, PI / 3.0)],
+                rotor_r: 9.15,
+                rotor_speed: 23.6,
+                max_speed: 34.0,
+                max_climb: 9.0,
+                ceiling: 110.0,
+            }),
         });
     }
     v
@@ -639,44 +889,55 @@ fn build_hatch(s: &Spec, body: &mut Mesh, glass: &mut Mesh) {
 
 fn build_kei(s: &Spec, body: &mut Mesh, glass: &mut Mesh) {
     let (f, r) = (s.front, s.rear);
+    // Drawn for the kei wagon; other tall wagons stretch the same sections.
+    let (kx, ky, kz) = (s.width / 1.475, s.height / 1.78, s.len / 3.395);
+    let kb = s.wheel_r / 0.275;
+    let sec = |dz: f32, yb: f32, ys: f32, yt: f32, hw: f32, tw: f32, top: u8, side: u8| {
+        let z = if dz >= 0.0 { f + dz * kz } else { r + dz * kz };
+        st(z, yb * kb, ys * ky, yt * ky, hw * kx, tw * kx, top, side)
+    };
     let base = [
-        st(f, 0.4, 0.62, 0.68, 0.56, 0.52, 0, 0),
-        st(f + 0.06, 0.2, 0.7, 0.8, 0.7, 0.66, 0, 0),
-        st(f + 0.3, 0.17, 0.82, 0.92, 0.735, 0.69, 0, 0),
-        st(f + 0.72, 0.17, 0.9, 1.02, 0.737, 0.68, 1, 1),
-        st(f + 1.22, 0.17, 0.92, 1.72, 0.737, 0.62, 0, 1),
-        st(f + 1.9, 0.17, 0.92, 1.78, 0.737, 0.63, 0, 0),
-        st(f + 1.98, 0.17, 0.92, 1.78, 0.737, 0.63, 0, 1),
-        st(f + 2.9, 0.17, 0.92, 1.77, 0.737, 0.63, 0, 0),
-        st(f + 3.1, 0.17, 0.92, 1.75, 0.737, 0.63, 1, 0),
-        st(r - 0.07, 0.2, 0.95, 1.2, 0.73, 0.66, 0, 0),
-        st(r, 0.4, 0.8, 1.0, 0.66, 0.6, 0, 0),
+        sec(0.0, 0.4, 0.62, 0.68, 0.56, 0.52, 0, 0),
+        sec(0.06, 0.2, 0.7, 0.8, 0.7, 0.66, 0, 0),
+        sec(0.3, 0.17, 0.82, 0.92, 0.735, 0.69, 0, 0),
+        sec(0.72, 0.17, 0.9, 1.02, 0.737, 0.68, 1, 1),
+        sec(1.22, 0.17, 0.92, 1.72, 0.737, 0.62, 0, 1),
+        sec(1.9, 0.17, 0.92, 1.78, 0.737, 0.63, 0, 0),
+        sec(1.98, 0.17, 0.92, 1.78, 0.737, 0.63, 0, 1),
+        sec(2.9, 0.17, 0.92, 1.77, 0.737, 0.63, 0, 0),
+        sec(3.1, 0.17, 0.92, 1.75, 0.737, 0.63, 1, 0),
+        sec(-0.07, 0.2, 0.95, 1.2, 0.73, 0.66, 0, 0),
+        st(r, 0.4 * kb, 0.8 * ky, 1.0 * ky, 0.66 * kx, 0.6 * kx, 0, 0),
     ];
     let sts = with_arches(&base, &axle_list(s));
     loft(&sts, 0.006, body, glass);
     let trim = mat(0.7, 0.0, 0.0, kind::PLAIN);
     for sx in [-1.0f32, 1.0] {
-        lamp(body, v3(sx * 0.5, 0.8, f + 0.09), v3(0.13, 0.07, 0.06), LAMP_WHITE, CH_HEAD);
-        lamp(body, v3(sx * 0.66, 0.66, f + 0.12), v3(0.045, 0.04, 0.06), AMBER, if sx < 0.0 { CH_TURN_L } else { CH_TURN_R });
-        lamp(body, v3(sx * 0.66, 1.1, r - 0.07), v3(0.05, 0.2, 0.04), RED, CH_BRAKE);
-        lamp(body, v3(sx * 0.66, 0.85, r - 0.05), v3(0.05, 0.04, 0.04), AMBER, if sx < 0.0 { CH_TURN_L } else { CH_TURN_R });
-        lamp(body, v3(sx * 0.3, 0.6, r - 0.02), v3(0.05, 0.03, 0.03), LAMP_WHITE, CH_REVERSE);
+        lamp(body, v3(sx * 0.5 * kx, 0.8 * ky, f + 0.09 * kz), v3(0.13, 0.07, 0.06), LAMP_WHITE, CH_HEAD);
+        lamp(body, v3(sx * 0.66 * kx, 0.66 * ky, f + 0.12 * kz), v3(0.045, 0.04, 0.06), AMBER, if sx < 0.0 { CH_TURN_L } else { CH_TURN_R });
+        lamp(body, v3(sx * 0.66 * kx, 1.1 * ky, r - 0.07 * kz), v3(0.05, 0.2, 0.04), RED, CH_BRAKE);
+        lamp(body, v3(sx * 0.66 * kx, 0.85 * ky, r - 0.05 * kz), v3(0.05, 0.04, 0.04), AMBER, if sx < 0.0 { CH_TURN_L } else { CH_TURN_R });
+        lamp(body, v3(sx * 0.3 * kx, 0.6 * ky, r - 0.02 * kz), v3(0.05, 0.03, 0.03), LAMP_WHITE, CH_REVERSE);
         let mp = s.mirrors[if sx < 0.0 { 1 } else { 2 }];
-        body.box_mm(v3(mp.x.min(sx * 0.72), mp.y - 0.03, mp.z - 0.06), v3(mp.x.max(sx * 0.72), mp.y + 0.02, mp.z - 0.01), TRIM, trim);
+        body.box_mm(v3(mp.x.min(sx * 0.72 * kx), mp.y - 0.03, mp.z - 0.06), v3(mp.x.max(sx * 0.72 * kx), mp.y + 0.02, mp.z - 0.01), TRIM, trim);
         side_mirror(body, mp, sx, 0.08, 0.075, 0.08, if sx < 0.0 { 1 } else { 2 }, true);
     }
-    body.box_mm(v3(-0.42, 0.28, f - 0.01), v3(0.42, 0.44, f + 0.08), TRIM, trim);
-    plate(body, v3(0.0, 0.56, f - 0.004), 6, 0.165, 0.0825, true);
-    plate(body, v3(0.0, 0.7, r + 0.004), 6, 0.165, 0.0825, false);
-    plate(body, v3(0.38, 0.6, f + 0.02), 5, 0.17, 0.085, true);
-    plate(body, v3(-0.38, 0.52, r - 0.01), 5, 0.17, 0.085, false);
-    body.box_mm(v3(-0.7, 0.2, f + 0.7), v3(0.7, 0.3, r - 0.3), rgb(60, 62, 68), trim);
-    dashboard(body, s, 0.7, 1.05, f + 0.74, 0.4);
+    body.box_mm(v3(-0.42 * kx, 0.28 * kb, f - 0.01), v3(0.42 * kx, 0.44 * kb, f + 0.08), TRIM, trim);
+    plate(body, v3(0.0, 0.56 * ky, f - 0.004), 6, 0.165, 0.0825, true);
+    plate(body, v3(0.0, 0.7 * ky, r + 0.004), 6, 0.165, 0.0825, false);
+    plate(body, v3(0.38 * kx, 0.6 * ky, f + 0.02), 5, 0.17, 0.085, true);
+    plate(body, v3(-0.38 * kx, 0.52 * ky, r - 0.01), 5, 0.17, 0.085, false);
+    body.box_mm(v3(-0.7 * kx, 0.2 * kb, f + 0.7 * kz), v3(0.7 * kx, 0.3 * kb, r - 0.3 * kz), rgb(60, 62, 68), trim);
+    dashboard(body, s, 0.7 * kx, 1.05 * ky, f + 0.74 * kz, 0.4);
     let cloth = rgb(92, 84, 74);
     for sx in [-1.0f32, 1.0] {
-        seat(body, sx * 0.33, 0.66, -0.2, 0.22, cloth);
+        seat(body, sx * s.eye.x, 0.66 * ky, s.eye.z - 0.1, 0.22, cloth);
     }
-    seat(body, 0.0, 0.66, 0.75, 0.52, cloth);
+    let mut z = s.eye.z + 0.85;
+    while z < r - 0.6 {
+        seat(body, 0.0, 0.66 * ky, z, 0.52 * kx, cloth);
+        z += 0.95;
+    }
     let mp = s.mirrors[0];
     body.box_mm(v3(mp.x - 0.012, mp.y + 0.04, mp.z - 0.03), v3(mp.x + 0.012, mp.y + 0.14, mp.z - 0.008), TRIM, trim);
     side_mirror(body, mp, 0.0, 0.105, 0.03, 0.02, 0, false);
@@ -851,6 +1112,56 @@ fn build_bus(s: &Spec, body: &mut Mesh, glass: &mut Mesh) {
     side_mirror(body, v3(mx, my, mz), 0.0, 0.16, 0.06, 0.03, 0, false);
 }
 
+/// Plain stand-in for the helicopter until its model has loaded.
+fn build_heli(s: &Spec, body: &mut Mesh, glass: &mut Mesh) {
+    let (f, r) = (s.front, s.rear);
+    let hw = s.half_width() * 0.62;
+    let base = [
+        st(f, 1.5, 1.9, 2.1, 0.5, 0.4, 0, 0),
+        st(f + 0.5, 0.95, 1.7, 2.6, hw * 0.92, hw * 0.7, 1, 1),
+        st(f + 1.5, 0.75, 1.75, 3.0, hw, hw * 0.74, 0, 1),
+        st(f + 2.6, 0.7, 1.8, 3.1, hw, hw * 0.76, 0, 0),
+        st(r - 3.6, 0.7, 1.8, 3.1, hw, hw * 0.76, 0, 0),
+        st(r - 1.4, 1.2, 2.0, 3.2, hw * 0.95, hw * 0.7, 0, 0),
+        st(r, 2.0, 2.6, 3.2, hw * 0.6, hw * 0.45, 0, 0),
+    ];
+    loft(&base, 0.0, body, glass);
+    let paint = mat(0.6, 0.0, 0.0, kind::PAINT);
+    let trim = mat(0.7, 0.0, 0.0, kind::PLAIN);
+    if let Some(air) = &s.air {
+        // Rotor pylons.
+        for (p, _, _, _) in air.rotors {
+            let w = if p.z < 0.0 { 0.55 } else { 0.42 };
+            body.box_mm(v3(-w, 2.9, p.z - 1.3), v3(w, p.y - 0.15, p.z + 1.3), WHITE, paint);
+        }
+    }
+    // Side pods and landing gear.
+    for sx in [-1.0f32, 1.0] {
+        body.box_mm(v3(sx * hw - 0.2, 0.75, f + 3.4), v3(sx * hw + 0.72, 1.55, r - 3.2), WHITE, paint);
+        for a in &s.axles {
+            let x = sx * a.track * 0.5;
+            body.box_mm(v3(x - 0.05, s.wheel_r, a.z - 0.05), v3(x + 0.05, 0.9, a.z + 0.05), TRIM, trim);
+            let ax = M4::from_basis(v3(0.0, 0.0, 1.0), v3(1.0, 0.0, 0.0), v3(0.0, 1.0, 0.0), v3(x - 0.1, s.wheel_r, a.z));
+            body.frustum(&ax, s.wheel_r, s.wheel_r, 0.2, 14, rgb(30, 30, 32), mat(0.92, 0.0, 0.0, kind::TYRE), true);
+        }
+        lamp(body, v3(sx * (hw + 0.72), 1.3, f + 4.0), v3(0.02, 0.03, 0.05), if sx < 0.0 { RED } else { rgb(40, 230, 90) }, CH_DASH);
+    }
+}
+
+/// Three-blade rotor in a frame whose +Y axis is the shaft.
+fn build_rotor(s: &Spec) -> Mesh {
+    let mut m = Mesh::new();
+    let r = s.air.map_or(9.0, |a| a.rotor_r);
+    let dark = rgb(34, 35, 38);
+    let mt = mat(0.6, 0.2, 0.0, kind::PLAIN);
+    m.frustum(&M4::translate(v3(0.0, -0.35, 0.0)), 0.32, 0.26, 0.55, 12, rgb(70, 72, 76), mt, true);
+    for k in 0..3 {
+        let q = Quat::axis_angle(V3::UP, k as f32 * TAU / 3.0);
+        m.boxm(&M4::from_rt(q, q.rot(v3(r * 0.5 + 0.3, 0.02, 0.0))), v3(r * 0.5 - 0.3, 0.025, 0.4), dark, mt);
+    }
+    m
+}
+
 fn build_wheel(s: &Spec) -> Mesh {
     let mut m = Mesh::new();
     let (r, w) = (s.wheel_r, s.wheel_w);
@@ -954,13 +1265,15 @@ pub fn build_vehicle(s: &Spec) -> VehicleMesh {
         Body::TruckMid => build_truck(s, &mut body, &mut glass, false),
         Body::TruckLarge => build_truck(s, &mut body, &mut glass, true),
         Body::Bus => build_bus(s, &mut body, &mut glass),
+        Body::Heli => build_heli(s, &mut body, &mut glass),
     }
     body.smooth(38.0);
     glass.smooth(38.0);
     // Shift so the mesh origin is the centre of mass.
     body.offset(-s.com);
     glass.offset(-s.com);
-    VehicleMesh { body, glass, wheel: build_wheel(s), steering: build_steering(s) }
+    let wheel = if s.class == Class::Air { build_rotor(s) } else { build_wheel(s) };
+    VehicleMesh { body, glass, wheel, steering: build_steering(s) }
 }
 
 #[cfg(test)]
@@ -974,7 +1287,7 @@ mod tests {
             assert!(s.max_steer > 0.4 && s.max_steer < 0.95, "{} steer {}", s.key, s.max_steer);
             let total: f32 = s.axles.iter().map(|a| a.brake).sum();
             assert!((total - 1.0).abs() < 1e-3);
-            assert!(s.axles.iter().any(|a| a.drive));
+            assert!(s.class == Class::Air || s.axles.iter().any(|a| a.drive));
             let m = build_vehicle(&s);
             assert!(m.body.v.len() > 500 && m.glass.v.len() > 20);
             for mesh in [&m.body, &m.glass, &m.wheel, &m.steering] {

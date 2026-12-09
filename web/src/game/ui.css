@@ -1127,3 +1127,21 @@ html.wd-playing body {
     transition: none !important;
   }
 }
+
+/* Helicopter: climb and descend, and no gear lever or parking brake. */
+.wd-air-only,
+.wd-btn[hidden] {
+  display: none;
+}
+.wd-game[data-air='1'] .wd-air-only {
+  display: flex;
+}
+.wd-lift {
+  flex-direction: column;
+  gap: 8px;
+}
+.wd-game[data-air='1'] .wd-gear,
+.wd-game[data-air='1'] .wd-sig,
+.wd-game[data-air='1'] .wd-rpm {
+  display: none;
+}
