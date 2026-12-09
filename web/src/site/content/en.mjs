@@ -127,5 +127,7 @@ export default {
     close: 'Close',
     loading: 'Loading…',
     loadError: 'Loading failed. Check your connection and try again.',
+    installTitle: 'Install as an app',
+    installHelp: 'Choose “Add to Home Screen” or “Install app” from your browser menu to launch it full screen as an app. On iPhone and iPad, tap the Share button, then “Add to Home Screen”.',
   },
 };

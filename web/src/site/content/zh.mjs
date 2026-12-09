@@ -127,5 +127,7 @@ export default {
     close: '关闭',
     loading: '加载中…',
     loadError: '加载失败。请检查网络后重试。',
+    installTitle: '安装为应用',
+    installHelp: '在浏览器菜单中选择“添加到主屏幕”或“安装应用”，即可作为全屏应用启动。在 iPhone 和 iPad 上，请点按“分享”按钮，然后选择“添加到主屏幕”。',
   },
 };

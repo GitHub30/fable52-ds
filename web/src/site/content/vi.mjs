@@ -127,5 +127,7 @@ export default {
     close: 'Đóng',
     loading: 'Đang tải…',
     loadError: 'Tải thất bại. Hãy kiểm tra kết nối và thử lại.',
+    installTitle: 'Cài như ứng dụng',
+    installHelp: 'Chọn “Thêm vào Màn hình chính” hoặc “Cài đặt ứng dụng” trong menu trình duyệt để mở toàn màn hình như một ứng dụng. Trên iPhone và iPad, hãy nhấn nút Chia sẻ rồi chọn “Thêm vào Màn hình chính”.',
   },
 };

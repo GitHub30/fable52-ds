@@ -324,27 +324,38 @@ for (const b of startButtons) b.addEventListener('click', () => start(true));
 const standalone = matchMedia('(display-mode: fullscreen), (display-mode: standalone)').matches || navigator.standalone === true;
 if (standalone) start(false);
 
-// --- Install prompt ----------------------------------------------------------------------
+// --- Install -----------------------------------------------------------------------------
 
+// The button is always there (no layout shift when the browser offers installation, and
+// browsers without an install prompt get instructions instead). It is hidden inside the
+// installed app.
 const installBtn = $('install');
+const infoDlg = $('info-dlg');
 let installEvent = null;
+if (standalone) installBtn.hidden = true;
 addEventListener('beforeinstallprompt', (e) => {
   e.preventDefault();
   installEvent = e;
-  installBtn.hidden = false;
 });
 installBtn.addEventListener('click', async () => {
-  if (!installEvent) return;
+  if (!installEvent) {
+    infoDlg.showModal();
+    return;
+  }
   const ev = installEvent;
   installEvent = null;
-  installBtn.hidden = true;
   try {
     await ev.prompt();
   } catch {
-    // The prompt can only be used once.
+    infoDlg.showModal();
   }
 });
+$('info-close').addEventListener('click', () => infoDlg.close());
+infoDlg.addEventListener('click', (e) => {
+  if (e.target === infoDlg) infoDlg.close();
+});
 addEventListener('appinstalled', () => {
+  installEvent = null;
   installBtn.hidden = true;
 });
 

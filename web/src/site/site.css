@@ -71,21 +71,18 @@ body {
   margin: 0;
   background: var(--bg);
   color: var(--text);
-  font: 400 1rem/1.75 system-ui, -apple-system, 'Segoe UI', Roboto, 'Hiragino Sans', 'Noto Sans JP', 'Yu Gothic UI', Meiryo, sans-serif;
-  overflow-wrap: anywhere;
+  /* The lang attribute already selects the right CJK face; a long list of families only
+     adds font look-ups before first paint. */
+  font: 400 1rem/1.75 system-ui, sans-serif;
+  overflow-wrap: break-word;
   line-break: strict;
 }
-:lang(zh-Hans) body {
-  font-family: system-ui, -apple-system, 'Segoe UI', Roboto, 'PingFang SC', 'Microsoft YaHei', 'Noto Sans SC', sans-serif;
-}
 :lang(ko) body {
-  font-family: system-ui, -apple-system, 'Segoe UI', Roboto, 'Apple SD Gothic Neo', 'Malgun Gothic', 'Noto Sans KR', sans-serif;
   word-break: keep-all;
 }
 :lang(en) body,
 :lang(vi) body {
   line-height: 1.65;
-  overflow-wrap: break-word;
 }
 :lang(ja) :is(h1, h2, h3, .lead, .sub) {
   word-break: auto-phrase;
@@ -475,9 +472,11 @@ h1 {
   }
 }
 
-/* Sections */
+/* Sections. Those below the fold are laid out only when they come near the viewport. */
 .sec {
   padding-block: 3.5rem;
+  content-visibility: auto;
+  contain-intrinsic-size: auto 900px;
 }
 .alt {
   background: var(--surface2);
@@ -741,7 +740,8 @@ dialog p {
   margin-top: 1rem;
   width: 100%;
 }
-#acct-close {
+#acct-close,
+#info-close {
   display: flex;
   width: 100%;
   margin-top: 0.75rem;

@@ -177,7 +177,8 @@ export function renderPage(o) {
     ],
   };
 
-  const data = { lang, name: c.name, ui: { ...c.ui, noWebgpu: g['err.webgpu'], start: c.hero.start } };
+  const { installTitle, installHelp, signinTitle, signinNote, lang: langLabel, close, signout, ...runtime } = c.ui;
+  const data = { lang, name: c.name, ui: { ...runtime, signinTitle, noWebgpu: g['err.webgpu'], start: c.hero.start } };
 
   const head = `<!doctype html>
 <html lang="${c.htmlLang}" dir="ltr">
@@ -267,7 +268,7 @@ ${langMenu}
 <p class="lead">${esc(c.hero.lead)}</p>
 <div class="cta">
 ${startBtn()}
-<button type="button" class="btn btn-ghost" id="install" hidden>${icon('install')}<span>${esc(c.hero.install)}</span></button>
+<button type="button" class="btn btn-ghost" id="install">${icon('install')}<span>${esc(c.hero.install)}</span></button>
 </div>
 <p class="note">${esc(c.hero.note)}</p>
 <p class="alert" id="alert" role="alert" hidden></p>
@@ -276,7 +277,7 @@ ${startBtn()}
 ${c.hero.badges.map((b) => `<li>${esc(b)}</li>`).join('\n')}
 </ul>
 </div>
-<img class="hero-img" src="${img('hero-640.webp')}" srcset="${img('hero-640.webp')} 640w, ${img('hero-1280.webp')} 1280w" sizes="(min-width: 960px) 540px, calc(100vw - 2.5rem)" width="1280" height="720" alt="${esc(c.hero.alt)}" fetchpriority="high" decoding="async">
+<img class="hero-img" src="${img('hero-640.webp')}" srcset="${img('hero-640.webp')} 640w, ${img('hero-960.webp')} 960w, ${img('hero-1280.webp')} 1280w" sizes="(min-width: 960px) 540px, calc(100vw - 2.5rem)" width="1280" height="720" alt="${esc(c.hero.alt)}" fetchpriority="high" decoding="async">
 </section>`;
 
   const features = `<section id="features" class="sec">
@@ -296,7 +297,7 @@ ${c.features.items.map(([ic, t, d]) => `<li class="card"><span class="ic">${icon
 ${c.gallery.items
   .map(
     ([f, alt, cap]) =>
-      `<figure><img src="${img(`shot-${f}-640.webp`)}" srcset="${img(`shot-${f}-640.webp`)} 640w, ${img(`shot-${f}-1280.webp`)} 1280w" sizes="(min-width: 760px) 540px, calc(100vw - 2.5rem)" width="1280" height="720" alt="${esc(alt)}" loading="lazy" decoding="async"><figcaption>${esc(cap)}</figcaption></figure>`,
+      `<figure><img src="${img(`shot-${f}-640.webp`)}" srcset="${img(`shot-${f}-640.webp`)} 640w, ${img(`shot-${f}-960.webp`)} 960w, ${img(`shot-${f}-1280.webp`)} 1280w" sizes="(min-width: 760px) 540px, calc(100vw - 2.5rem)" width="1280" height="720" alt="${esc(alt)}" loading="lazy" decoding="async"><figcaption>${esc(cap)}</figcaption></figure>`,
   )
   .join('\n')}
 </div>
@@ -412,6 +413,11 @@ ${startBtn()}
 <button type="button" class="btn btn-ghost" id="signout">${esc(c.ui.signout)}</button>
 </div>
 <button type="button" class="btn btn-plain" id="acct-close">${esc(c.ui.close)}</button>
+</dialog>
+<dialog id="info-dlg" aria-labelledby="info-title">
+<h2 id="info-title">${esc(c.ui.installTitle)}</h2>
+<p>${esc(c.ui.installHelp)}</p>
+<button type="button" class="btn btn-plain" id="info-close">${esc(c.ui.close)}</button>
 </dialog>`;
 
   return `${head}

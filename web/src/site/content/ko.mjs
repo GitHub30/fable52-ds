@@ -127,5 +127,7 @@ export default {
     close: '닫기',
     loading: '불러오는 중…',
     loadError: '불러오지 못했습니다. 연결 상태를 확인하고 다시 시도해 주세요.',
+    installTitle: '앱으로 설치',
+    installHelp: '브라우저 메뉴에서 “홈 화면에 추가” 또는 “앱 설치”를 선택하면 전체 화면 앱으로 실행할 수 있습니다. iPhone과 iPad에서는 공유 버튼을 누른 뒤 “홈 화면에 추가”를 선택하세요.',
   },
 };
