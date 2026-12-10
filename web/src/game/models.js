@@ -18,7 +18,7 @@ export const MODEL_VERTEX_LAYOUT = {
 const PARTS = ['body', 'glass', 'wheel_f', 'wheel_r', 'wheel_i', 'steer'];
 // Longest texture side by quality: for a vehicle seen close up, and for all the others.
 export const NEAR_SIDE = [512, 1024, 2048];
-const FAR_SIDE = [256, 512, 512];
+export const FAR_SIDE = [256, 512, 512];
 // How many vehicles may hold their full geometry at once.
 const NEAR_MAX = [1, 3, 5];
 const NEAR_RANGE = 30;

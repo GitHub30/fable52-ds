@@ -348,6 +348,21 @@ function sparingNet() {
   return !!c && (c.saveData || /2g|3g/.test(c.effectiveType || ''));
 }
 
+/**
+ * Whether to fetch every model: on a computer (a mouse or trackpad, not a phone or tablet)
+ * with room to spare in the site's storage.
+ */
+async function roomForAll() {
+  const mobile = navigator.userAgentData ? navigator.userAgentData.mobile : /Mobi|Android|iPhone|iPad/i.test(navigator.userAgent);
+  if (mobile || !matchMedia('(any-pointer: fine)').matches || matchMedia('(pointer: coarse)').matches) return false;
+  try {
+    const { quota = 0, usage = 0 } = (await navigator.storage?.estimate?.()) || {};
+    return quota - usage > 200 * 1024 * 1024;
+  } catch {
+    return false;
+  }
+}
+
 /** Once the service worker can keep them and someone is reading, fetch the models the game shows first. */
 function prefetchWhenReady() {
   if (!canPlay || sparingNet() || !('serviceWorker' in navigator)) return;
@@ -371,7 +386,7 @@ function prefetchWhenReady() {
       if (starting || game) return;
       warm();
       prefetcher = await import('../game/prefetch.js');
-      if (!starting && !game) await prefetcher.prefetchModels(new URL('../m/', import.meta.url).href, store.settings());
+      if (!starting && !game) await prefetcher.prefetchModels(new URL('../m/', import.meta.url).href, store.settings(), await roomForAll());
     })
     .catch(() => {});
 }
