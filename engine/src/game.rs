@@ -7,7 +7,7 @@ use crate::math::*;
 use crate::mesh::*;
 use crate::physics::{footprint, Gear, Vehicle};
 use crate::vehicle::{build_vehicle, specs, Air, Class, Spec};
-use crate::world_mesh::{build_world, ATLAS, ATLAS_GRID};
+use crate::world_mesh::{build_world, tree_mesh, ATLAS, ATLAS_GRID, TREE_Y};
 
 pub const GLOBALS_F32: usize = 92;
 pub const CAM_SLOTS: usize = 5;
@@ -54,6 +54,9 @@ const PROP_ZONE: u32 = 1;
 const PROP_TORSO: u32 = 2;
 const PROP_ARM: u32 = 3;
 const PROP_LEG: u32 = 4;
+/// The three kinds of tree: broadleaf, conifer, cherry.
+const PROP_TREE: u32 = 5;
+pub const TREE_KINDS: [&str; 3] = ["tree_broad", "tree_conifer", "tree_cherry"];
 
 // HUD slots.
 pub mod hud {
@@ -302,6 +305,9 @@ impl Game {
         meshes.push(zone_mesh());
         for m in walker_meshes() {
             meshes.push(m);
+        }
+        for k in 0..TREE_KINDS.len() as u8 {
+            meshes.push(tree_mesh(k));
         }
         let mut verts = Vec::new();
         let mut indices = Vec::new();
@@ -1212,6 +1218,27 @@ impl Game {
         let lb = [lamp(l[1], 1), lamp(l[1], 0), 0.0, 0.0];
         let i = self.push_inst(&M4::IDENT, white, la, lb);
         self.draw(MESH_WORLD, i, 1, ALL);
+        // --- Trees, one instance each, by kind. Tint alpha 4 marks a tree for the renderer, which
+        // swaps in the detailed model and its level of detail per tree; lamp_a.y is a wind phase.
+        let props = MESH_VEH + self.specs.len() as u32 * VEH_SLOTS;
+        for kind in 0..TREE_KINDS.len() as u8 {
+            let first = (self.inst.len() / INST_F32) as u32;
+            let mut n = 0;
+            for k in 0..self.course.trees.len() {
+                let t = self.course.trees[k];
+                if t.kind != kind {
+                    continue;
+                }
+                let h = (t.p.x * 12.9898 + t.p.z * 78.233).sin() * 43758.547;
+                let r = h - h.floor();
+                let m = M4::from_rts(Quat::from_yaw(r * TAU), t.p.v3(TREE_Y), v3(t.scale, t.scale, t.scale));
+                self.push_inst(&m, [1.0, 1.0, 1.0, 4.0], [0.0, r * TAU, 0.0, 0.0], zero);
+                n += 1;
+            }
+            if n > 0 {
+                self.draw(props + PROP_TREE + kind as u32, first, n, ALL);
+            }
+        }
 
         // --- Vehicles.
         let cockpit = self.cam_mode == CAM_COCKPIT && !self.on_foot && (self.mode == MODE_LESSON || self.mode == MODE_FREE);
@@ -1580,9 +1607,11 @@ impl Game {
                 .join(","),
         );
         s.push_str(&format!(
-            "]}},\"mesh\":{{\"vehicles\":{},\"slots\":{}}},\"sizes\":{{\"globals\":{},\"slots\":{},\"inst\":{},\"hud\":{},\"vertex\":{}}}}}",
+            "]}},\"mesh\":{{\"vehicles\":{},\"slots\":{},\"trees\":{},\"treeKinds\":[{}]}},\"sizes\":{{\"globals\":{},\"slots\":{},\"inst\":{},\"hud\":{},\"vertex\":{}}}}}",
             MESH_VEH,
             VEH_SLOTS,
+            MESH_VEH + self.specs.len() as u32 * VEH_SLOTS + PROP_TREE,
+            TREE_KINDS.iter().map(|k| format!("\"{}\"", k)).collect::<Vec<_>>().join(","),
             GLOBALS_F32,
             CAM_SLOTS,
             INST_F32,
@@ -1691,7 +1720,7 @@ mod tests {
     fn frames_run_in_every_mode() {
         let mut g = Game::new();
         assert!(g.meta.starts_with('{') && g.meta.ends_with('}'));
-        assert_eq!(g.mesh_table.len() as u32 / 4, MESH_VEH + g.specs.len() as u32 * VEH_SLOTS + 5);
+        assert_eq!(g.mesh_table.len() as u32 / 4, MESH_VEH + g.specs.len() as u32 * VEH_SLOTS + PROP_TREE + TREE_KINDS.len() as u32);
         for _ in 0..30 {
             g.frame(1.0 / 60.0, 1.7);
         }

@@ -28,7 +28,7 @@ const MANIFEST = path.join(here, '../../web/src/game/models.gen.json');
 const REPORTS = path.join(here, 'reports');
 
 export const LAMP = { none: 0, brake: 1, turn_l: 2, turn_r: 3, head: 4, reverse: 5, beacon: 6, dash: 7 };
-export const KIND = { pbr: 0, paint: 1, glass: 2, lens: 3, mirror: 4, rotor: 5, disc: 6, coat: 7 };
+export const KIND = { pbr: 0, paint: 1, glass: 2, lens: 3, mirror: 4, rotor: 5, disc: 6, coat: 7, leaf: 8 };
 const DEG = Math.PI / 180;
 
 const sha = (buf) => crypto.createHash('sha256').update(buf).digest('hex').slice(0, 10);
@@ -45,6 +45,8 @@ function classify(name, m, cfg) {
   else if (/lens/i.test(name)) kind = 'lens';
   else if (/glass|visor/i.test(name) || blendMode) kind = 'glass';
   else if (/^M_Paint/i.test(name)) kind = 'paint';
+  // Cut-out surfaces (leaves, blossom, far tree cards): alpha-tested, never blended.
+  if (m.alphaMode === 'MASK' || /^M_(Leaves|Blossom|Impostor)/i.test(name)) kind = 'leaf';
   kind = over.kind || kind;
   const blend = over.blend ?? (kind === 'glass' || kind === 'lens');
   return { kind, blend, over };
@@ -88,6 +90,9 @@ async function readSource(src, cfg, sets) {
     const world = mul(place, mul(flip, glb.world[ni]));
     const nm = normalMatrix(world);
     const name = node.name || `node${ni}`;
+    // Models that bring their own levels of detail name them by node.
+    const lodLevel = cfg.lodNodes ? cfg.lodNodes.findIndex((re) => new RegExp(re).test(name)) : undefined;
+    if (lodLevel === -1) continue;
     const isWheel = !src.part && /^Wheel_/i.test(name);
     const isSteer = !src.part && /^Steering/i.test(name);
     const centre = point(world, [0, 0, 0]);
@@ -157,6 +162,7 @@ async function readSource(src, cfg, sets) {
           set = sets.length;
           sets.push({ id, glb, images, name: mname.replace(/^M_/, '').toLowerCase() });
         }
+        if (cls.kind === 'leaf') sets[set].cut = true;
       }
       const f = pbr.baseColorFactor || [1, 1, 1, 1];
       const ef = m.emissiveFactor || [0, 0, 0];
@@ -164,6 +170,7 @@ async function readSource(src, cfg, sets) {
       list.push({
         node: name,
         mat: mname,
+        lodLevel,
         kind: cls.kind,
         blend: cls.blend,
         two: cls.over.two ?? m.doubleSided ?? false,
@@ -277,8 +284,9 @@ const inBox = (p, r) => (!r.min || p.every((v, c) => v >= r.min[c])) && (!r.max 
 function buildGroups(prims) {
   const groups = new Map();
   for (const p of prims) {
-    const key = `${p.part}|${p.set}|${p.blend ? 1 : 0}|${p.two ? 1 : 0}`;
-    if (!groups.has(key)) groups.set(key, { part: p.part, set: p.set, blend: p.blend, two: p.two, prims: [] });
+    const cut = p.kind === 'leaf';
+    const key = `${p.part}|${p.set}|${p.blend ? 1 : 0}|${p.two ? 1 : 0}|${cut ? 1 : 0}|${p.lodLevel ?? ''}`;
+    if (!groups.has(key)) groups.set(key, { part: p.part, set: p.set, blend: p.blend, two: p.two, cut, lodLevel: p.lodLevel, prims: [] });
     groups.get(key).prims.push(p);
   }
   const order = ['body', 'glass', 'wheel_f', 'wheel_r', 'wheel_i', 'steer'];
@@ -287,7 +295,7 @@ function buildGroups(prims) {
     .map((g) => {
       const nv = g.prims.reduce((s, p) => s + p.pos.length / 3, 0);
       const ni = g.prims.reduce((s, p) => s + p.idx.length, 0);
-      const out = { part: g.part, set: g.set, blend: g.blend, two: g.two, pos: new Float32Array(nv * 3), nrm: new Float32Array(nv * 3), uv: new Float32Array(nv * 2), col: new Uint8Array(nv * 4), mat: new Uint8Array(nv * 4), idx: new Uint32Array(ni) };
+      const out = { part: g.part, set: g.set, blend: g.blend, two: g.two, cut: g.cut, lodLevel: g.lodLevel, pos: new Float32Array(nv * 3), nrm: new Float32Array(nv * 3), uv: new Float32Array(nv * 2), col: new Uint8Array(nv * 4), mat: new Uint8Array(nv * 4), idx: new Uint32Array(ni) };
       let v = 0;
       let i = 0;
       for (const p of g.prims) {
@@ -315,7 +323,11 @@ function buildLods(g) {
   const tris = g.idx.length / 3;
   let lod1 = g.idx;
   let lod2 = g.idx;
-  if (tris > 400) {
+  if (g.lodLevel !== undefined) {
+    // A level the model brings itself: drawn at that level only.
+    lod1 = g.lodLevel === 1 ? g.idx : new Uint32Array(0);
+    lod2 = g.lodLevel === 2 ? g.idx : new Uint32Array(0);
+  } else if (tris > 400) {
     [lod1] = MeshoptSimplifier.simplify(g.idx, g.pos, 3, Math.floor(tris * 0.38) * 3, 0.008, ['ErrorAbsolute']);
     [lod2] = MeshoptSimplifier.simplify(lod1, g.pos, 3, Math.floor(tris * 0.1) * 3, 0.05, ['ErrorAbsolute', 'Prune']);
   }
@@ -330,6 +342,19 @@ function buildLods(g) {
     return out;
   };
   const re = (l) => (l === g.idx ? lod0 : l.map((i) => remap[i]));
+  const first = g.lodLevel !== undefined && g.lodLevel !== 0 ? new Uint32Array(0) : lod0;
+  if (g.lodLevel !== undefined) {
+    return {
+      ...g,
+      pos: apply(g.pos, 3, Float32Array),
+      nrm: apply(g.nrm, 3, Float32Array),
+      uv: apply(g.uv, 2, Float32Array),
+      col: apply(g.col, 4, Uint8Array),
+      mat: apply(g.mat, 4, Uint8Array),
+      idx: undefined,
+      lods: [first, g.lodLevel === 1 ? lod0 : lod1, g.lodLevel === 2 ? lod0 : lod2],
+    };
+  }
   return {
     ...g,
     pos: apply(g.pos, 3, Float32Array),
@@ -468,6 +493,7 @@ function writeGeometry(key, tier, groups, alias) {
       set: g.set,
       blend: g.blend,
       two: g.two,
+      cut: g.cut || undefined,
       v: [v, n],
       l: lods,
       pq: [...b.min, ...ps].map((x) => Number(x.toPrecision(9))),
@@ -487,6 +513,10 @@ function writeGeometry(key, tier, groups, alias) {
 
 async function rgb(buf, w, h) {
   return sharp(buf).removeAlpha().toColourspace('srgb').resize(w, h, { fit: 'fill', kernel: 'lanczos3' }).raw().toBuffer();
+}
+
+async function alphaOf(buf, w, h) {
+  return sharp(buf).ensureAlpha().extractChannel(3).resize(w, h, { fit: 'fill', kernel: 'lanczos3' }).raw().toBuffer();
 }
 
 async function levelsOf(w, h, floor = 256) {
@@ -535,21 +565,26 @@ async function packTextures(key, sets, files, cfg) {
         await emit('b', raw, w, h, 74, l);
       }
     }
-    if (occ || mr || emis) {
-      const m = await sharp(occ || mr || emis).metadata();
-      const lv = await levelsOf(m.width, m.height);
+    // Cut-out sets keep the base colour's alpha where the emission would go.
+    const cutAlpha = s.cut && base ? base : null;
+    if (occ || mr || emis || cutAlpha) {
+      const m = await sharp(cutAlpha || occ || mr || emis).metadata();
+      const cap = cfg.maxTexture ?? 2048;
+      const k = cutAlpha ? Math.min(1, cap / Math.max(m.width, m.height)) : 1;
+      const lv = await levelsOf(Math.round(m.width * k), Math.round(m.height * k));
       for (let l = 0; l < lv.length; l++) {
         const [w, h] = lv[l];
         const o = occ ? await rgb(occ, w, h) : null;
         const r = mr ? await rgb(mr, w, h) : null;
-        const e = emis ? await rgb(emis, w, h) : null;
+        const e = emis && !cutAlpha ? await rgb(emis, w, h) : null;
+        const a = cutAlpha ? await alphaOf(cutAlpha, w, h) : null;
         const raw = Buffer.alloc(w * h * 3);
         for (let p = 0; p < w * h; p++) {
           raw[p * 3] = o ? o[p * 3] : 255;
           raw[p * 3 + 1] = r ? r[p * 3 + 2] : 255;
-          raw[p * 3 + 2] = e ? Math.max(e[p * 3], e[p * 3 + 1], e[p * 3 + 2]) : 0;
+          raw[p * 3 + 2] = a ? a[p] : e ? Math.max(e[p * 3], e[p * 3 + 1], e[p * 3 + 2]) : 0;
         }
-        await emit('c', raw, w, h, 66, l);
+        await emit('c', raw, w, h, cutAlpha ? 84 : 66, l);
       }
     }
     out.push(entry);
@@ -808,7 +843,7 @@ async function packModel(configFile) {
   const groups = buildGroups(prims.filter((p) => p.idx.length)).map(buildLods);
   const files = new Map();
   const hi = writeGeometry(key, 'hi', groups, report.alias || {});
-  const lo = writeGeometry(key, 'lo', groups.map(coarse), report.alias || {});
+  const lo = writeGeometry(key, 'lo', groups.map(coarse).filter((g) => g.lods[0].length), report.alias || {});
   const hiName = `${key}.hi.${sha(hi)}.bin`;
   const loName = `${key}.lo.${sha(lo)}.bin`;
   files.set(hiName, hi);

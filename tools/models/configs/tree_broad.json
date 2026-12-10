@@ -1,0 +1,11 @@
+{
+ "key": "tree_broad",
+ "sources": [
+  {
+   "file": "sources/tree_broad.glb"
+  }
+ ],
+ "effort": 4,
+ "maxTexture": 2048,
+ "lodNodes": ["^(Trunk|Leaves)$", "^LOD1_", "^LOD2"]
+}

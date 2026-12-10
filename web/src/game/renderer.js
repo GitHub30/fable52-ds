@@ -24,6 +24,12 @@ const LOD_RANGE = [
   [14, 42],
   [22, 60],
 ];
+// Street trees: camera distance up to which the full tree and then the light one are drawn.
+const TREE_RANGE = [
+  [14, 70],
+  [24, 100],
+  [40, 140],
+];
 
 const VERTEX_LAYOUT = {
   arrayStride: 32,
@@ -207,14 +213,19 @@ export class Renderer {
         depthStencil: { format: 'depth32float', depthWriteEnabled: depthWrite, depthCompare: 'greater' },
         multisample: { count: samples },
       });
-    const modelPipe = (format, samples, cull, blend) =>
+    const modelPipe = (format, samples, cull, blend, cut) =>
       device.createRenderPipelineAsync({
         layout: layoutModel,
         vertex: { module: model, entryPoint: 'vs', buffers: [MODEL_VERTEX_LAYOUT] },
-        fragment: { module: model, entryPoint: 'fs', targets: [{ format, blend: blend ? alpha : undefined }] },
+        fragment: {
+          module: model,
+          entryPoint: 'fs',
+          targets: [{ format, blend: blend ? alpha : undefined }],
+          constants: cut && samples > 1 ? { A2C: 1 } : {},
+        },
         primitive: { topology: 'triangle-list', cullMode: cull, frontFace: 'ccw' },
         depthStencil: { format: 'depth32float', depthWriteEnabled: !blend, depthCompare: 'greater' },
-        multisample: { count: samples },
+        multisample: { count: samples, alphaToCoverageEnabled: !!cut && samples > 1 },
       });
     const skyPipe = (format, samples) =>
       device.createRenderPipelineAsync({
@@ -236,12 +247,13 @@ export class Renderer {
       return { opaque, two, blend, guide, sky: skyP, model: { opaque: null, two: null, blend: null } };
     };
     const modelSet = async (format, samples) => {
-      const [opaque, two, blend] = await Promise.all([
+      const [opaque, two, blend, cut] = await Promise.all([
         modelPipe(format, samples, 'back', false),
         modelPipe(format, samples, 'none', false),
         modelPipe(format, samples, 'none', true),
+        modelPipe(format, samples, 'none', false, true),
       ]);
-      return { opaque, two, blend };
+      return { opaque, two, blend, cut };
     };
     const shadowState = {
       primitive: { topology: 'triangle-list', cullMode: 'none' },
@@ -273,12 +285,18 @@ export class Renderer {
         vertex: { module: modelShadow, entryPoint: 'vs', buffers: [MODEL_VERTEX_LAYOUT] },
         ...shadowState,
       }),
+      device.createRenderPipelineAsync({
+        layout: device.createPipelineLayout({ bindGroupLayouts: [l0Shadow, l1, l2] }),
+        vertex: { module: modelShadow, entryPoint: 'vs_cut', buffers: [MODEL_VERTEX_LAYOUT] },
+        fragment: { module: modelShadow, entryPoint: 'fs_cut', targets: [] },
+        ...shadowState,
+      }),
     ])
-      .then(([mMain, mMirror, mShadow]) => {
+      .then(([mMain, mMirror, mShadow, mCut]) => {
         if (this.lost) return;
         this.pipes.main.model = mMain;
         this.pipes.mirror.model = mMirror;
-        this.pipes.shadow.model = { opaque: mShadow, two: mShadow, blend: null };
+        this.pipes.shadow.model = { opaque: mShadow, two: mShadow, blend: null, cut: mCut };
         this.modelsReady = true;
       })
       .catch(() => {});
@@ -289,6 +307,11 @@ export class Renderer {
     this.vehDist = new Float32Array(this.vehCount).fill(1e9);
     this.vehOwn = new Uint8Array(this.vehCount);
     this.vehScale = engine.meta.vehicles.map((v) => Math.max(1, (v.len || 4.6) / 4.6));
+    this.treeBase = mesh.trees ?? -1;
+    this.treeKinds = (mesh.treeKinds || []).length;
+    // Per tree kind: instances regrouped by distance, as [first, count] for each level of detail.
+    this.treeLod = new Map();
+    this.scratch = new Float32Array(0);
     this.models = new Models(device, engine.meta, this.modelsUrl, this.quality, l2);
     this.frames = 0;
     this.resize();
@@ -407,6 +430,34 @@ export class Renderer {
     for (let i = 0; i < draws.length; i += 4) {
       const flags = draws[i + 3];
       if (!(flags & mask)) continue;
+      const tk = draws[i] - this.treeBase;
+      const tree = this.modelsReady && tk >= 0 && tk < this.treeKinds ? this.models.tree(tk) : null;
+      if (tree && this.treeLod.has(draws[i])) {
+        if (blendPhase) continue;
+        const buckets = this.treeLod.get(draws[i]);
+        for (let b = 0; b < 3; b++) {
+          const [firstInst, n] = buckets[b];
+          if (!n) continue;
+          // Mirrors and the shadow map never need the full tree.
+          const lod = view === 0 ? b : Math.max(b, 1);
+          for (const g of tree.parts[0]) {
+            const [first, count] = g.lods[Math.min(lod, g.lods.length - 1)];
+            if (!count) continue;
+            const p = g.cut ? pipes.model.cut : g.two ? pipes.model.two : pipes.model.opaque;
+            if (!p) continue;
+            if (own || current !== tree) {
+              pass.setVertexBuffer(0, tree.vbuf);
+              pass.setIndexBuffer(tree.ibuf, 'uint32');
+              own = false;
+              current = tree;
+            }
+            pass.setPipeline(p);
+            if (view !== 2 || g.cut) pass.setBindGroup(2, tree.sets[g.set] || tree.sets[0]);
+            pass.drawIndexed(count, n, first, g.base, firstInst);
+          }
+        }
+        continue;
+      }
       const rel = draws[i] - this.vehBase;
       const vi = rel >= 0 ? Math.floor(rel / this.vehSlots) : -1;
       const model = this.modelsReady && vi >= 0 && vi < this.vehCount ? this.models.get(vi) : null;
@@ -458,6 +509,56 @@ export class Renderer {
     }
   }
 
+  /**
+   * Regroups each street tree kind's instances by camera distance so every level of detail
+   * is one instanced draw. The regrouped copies follow the engine's own instances.
+   */
+  sortTrees(draws, inst, globals) {
+    this.treeLod.clear();
+    if (!this.modelsReady || this.treeBase < 0) return inst;
+    const n = this.engine.meta.sizes.inst;
+    let extra = 0;
+    for (let i = 0; i < draws.length; i += 4) {
+      const k = draws[i] - this.treeBase;
+      if (k >= 0 && k < this.treeKinds && this.models.tree(k)) extra += draws[i + 2];
+    }
+    if (!extra) return inst;
+    const total = inst.length + extra * n;
+    if (this.scratch.length < total) this.scratch = new Float32Array(Math.ceil(total / (256 * n)) * 256 * n);
+    const out = this.scratch;
+    out.set(inst);
+    let at = inst.length / n;
+    const [near, mid] = TREE_RANGE[this.quality] ?? TREE_RANGE[1];
+    const cx = globals[48];
+    const cy = globals[49];
+    const cz = globals[50];
+    const lodOf = new Uint8Array(512);
+    for (let i = 0; i < draws.length; i += 4) {
+      const k = draws[i] - this.treeBase;
+      if (k < 0 || k >= this.treeKinds || !this.models.tree(k)) continue;
+      const first = draws[i + 1];
+      const cnt = draws[i + 2];
+      const lods = cnt > lodOf.length ? new Uint8Array(cnt) : lodOf;
+      for (let j = 0; j < cnt; j++) {
+        const o = (first + j) * n;
+        const d = Math.hypot(inst[o + 12] - cx, inst[o + 13] - cy, inst[o + 14] - cz);
+        lods[j] = d < near ? 0 : d < mid ? 1 : 2;
+      }
+      const buckets = [];
+      for (let b = 0; b < 3; b++) {
+        const start = at;
+        for (let j = 0; j < cnt; j++) {
+          if (lods[j] !== b) continue;
+          out.set(inst.subarray((first + j) * n, (first + j + 1) * n), at * n);
+          at++;
+        }
+        buckets.push([start, at - start]);
+      }
+      this.treeLod.set(draws[i], buckets);
+    }
+    return out.subarray(0, total);
+  }
+
   render() {
     if (this.lost) return;
     const { device, engine } = this;
@@ -466,7 +567,9 @@ export class Renderer {
     for (let s = 0; s < 5; s++) {
       device.queue.writeBuffer(this.ubuf, s * SLOT_STRIDE, globals, s * g4, g4);
     }
-    const inst = engine.inst();
+    let inst = engine.inst();
+    const draws = engine.draws();
+    inst = this.sortTrees(draws, inst, globals);
     const count = inst.length / engine.meta.sizes.inst;
     if (count > this.instCap) {
       this.instCap = Math.ceil(count / 256) * 256;
@@ -475,7 +578,6 @@ export class Renderer {
       this.makeInstBG();
     }
     if (inst.length) device.queue.writeBuffer(this.instBuf, 0, inst);
-    const draws = engine.draws();
     const hud = engine.hud();
     this.survey(draws, inst, globals, hud);
     const enc = device.createCommandEncoder();

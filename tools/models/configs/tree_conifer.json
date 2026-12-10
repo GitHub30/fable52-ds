@@ -1,0 +1,11 @@
+{
+ "key": "tree_conifer",
+ "sources": [
+  {
+   "file": "sources/tree_conifer.glb"
+  }
+ ],
+ "effort": 4,
+ "maxTexture": 2048,
+ "lodNodes": ["^(Trunk|Leaves)$", "^LOD1_", "^LOD2"]
+}

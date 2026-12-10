@@ -107,7 +107,7 @@ function decode(raw, com) {
       u8.set(mat.subarray(i * 4, i * 4 + 4), i * 36 + 32);
     }
     const slot = PARTS.indexOf(g.part);
-    if (slot >= 0) parts[slot].push({ set: g.set + 1, blend: !!g.blend, two: !!g.two, base: first, lods: g.l });
+    if (slot >= 0) parts[slot].push({ set: g.set + 1, blend: !!g.blend, two: !!g.two, cut: !!g.cut, base: first, lods: g.l });
   }
   for (const [to, from] of Object.entries(head.alias || {})) {
     const a = PARTS.indexOf(to);
@@ -209,6 +209,12 @@ export class Models {
       const entry = base ? MANIFEST[v.key] : null;
       return entry ? { key: v.key, entry, com: v.com || [0, 0, 0], far: null, near: null, sets: null, side: 0, ready: null, wantNear: false, seen: 0, retry: 0 } : null;
     });
+    // Street trees follow the vehicles. They are everywhere, so each one is loaded whole, once.
+    this.vehicles = this.list.length;
+    for (const key of meta.mesh?.treeKinds || []) {
+      const entry = base ? MANIFEST[key] : null;
+      this.list.push(entry ? { key, entry, com: [0, 0, 0], tree: true, far: null, near: null, sets: null, side: 0, ready: null, wantNear: true, seen: 0, retry: 0 } : null);
+    }
   }
 
   group(tex) {
@@ -229,6 +235,12 @@ export class Models {
     return m ? m.ready : null;
   }
 
+  /** What to draw for street tree kind k, or null while the procedural one stands in. */
+  tree(k) {
+    const m = this.list[this.vehicles + k];
+    return m ? m.ready : null;
+  }
+
   /**
    * Tell the loader which vehicles matter now.
    * @param {number} active index of the vehicle in use
@@ -237,7 +249,7 @@ export class Models {
   plan(active, dist) {
     if (this.dead) return;
     const now = performance.now();
-    const ids = this.list.map((m, i) => i).filter((i) => this.list[i]);
+    const ids = this.list.map((m, i) => i).filter((i) => this.list[i] && !this.list[i].tree);
     ids.sort((a, b) => (a === active ? -1 : b === active ? 1 : dist[a] - dist[b]));
     let room = NEAR_MAX[this.quality] ?? 3;
     for (const i of ids) {
@@ -249,7 +261,8 @@ export class Models {
       }
       m.wantNear = near;
     }
-    this.order = this.frugal ? ids.filter((i) => i === active) : ids;
+    const trees = this.frugal ? [] : this.list.map((m, i) => i).filter((i) => this.list[i]?.tree);
+    this.order = this.frugal ? ids.filter((i) => i === active) : [ids[0], ...trees, ...ids.slice(1)].filter((i) => i !== undefined);
     this.pump();
   }
 
@@ -258,6 +271,10 @@ export class Models {
     for (const i of this.order) {
       const m = this.list[i];
       if (m.retry > now) continue;
+      if (m.tree) {
+        if (!m.near) return () => this.load(m, true);
+        continue;
+      }
       if (!m.far) return () => this.load(m, false);
       if (m.wantNear && !m.near) return () => this.load(m, true);
       // Full geometry nobody has looked at for a while makes room for the next vehicle.

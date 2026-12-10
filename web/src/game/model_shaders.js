@@ -14,7 +14,27 @@ struct MIn {
 };
 
 const M_PAINT = 1u; const M_GLASS = 2u; const M_LENS = 3u; const M_MIRROR = 4u;
-const M_ROTOR = 5u; const M_DISC = 6u; const M_COAT = 7u;
+const M_ROTOR = 5u; const M_DISC = 6u; const M_COAT = 7u; const M_LEAF = 8u;
+
+// Trees (tint alpha 4) move in the wind: the whole crown leans and sways with height, and
+// the leaves flutter on top of that. lamp_a.y holds a phase of its own for each tree.
+fn wind(p: vec3f, kind: u32, inst: Inst, t: f32) -> vec3f {
+  if (inst.tint.a < 3.5) { return p; }
+  let ph = inst.lamp_a.y;
+  let h = max(p.y, 0.0);
+  let bend = h * h * 0.0016;
+  let gust = 0.6 + 0.4 * sin(t * 0.37 + ph * 0.5);
+  var d = vec3f(sin(t * 1.1 + ph) + 0.35 * sin(t * 2.3 + ph * 1.7), 0.0, 0.6 * sin(t * 0.9 + ph * 1.3)) * bend * gust;
+  if (kind == M_LEAF) {
+    let q = dot(p, vec3f(1.7, 2.3, 1.3));
+    d += vec3f(sin(t * 6.1 + q), sin(t * 7.3 + q * 1.3) * 0.6, cos(t * 5.3 + q * 0.7)) * 0.022 * gust * smoothstep(0.5, 3.0, h);
+  }
+  return p + d;
+}
+
+// Alpha-tested surfaces: with multisampling the edge becomes coverage (alpha to coverage),
+// without it a plain cut at one half.
+override A2C: bool = false;
 
 // Rotor blades are modelled straight: they hang from the hub at rest and cone up at speed.
 fn rotor_bend(p: vec3f, kind: u32, tip: f32) -> vec3f {
@@ -30,8 +50,20 @@ export const MODEL_SHADOW_WGSL = COMMON + MODEL_IO + /* wgsl */ `
   let kind = v.mat.w;
   // Blades that have blurred into a disc throw no shadow; the hub still does.
   if (kind == M_ROTOR && la.y > 0.4 && length(v.pos.xz) > 1.1) { return vec4f(0.0, 0.0, 2.0, 1.0); }
-  let w = insts[v.inst].model * vec4f(rotor_bend(v.pos, kind, la.x), 1.0);
+  let w = insts[v.inst].model * vec4f(wind(rotor_bend(v.pos, kind, la.x), kind, insts[v.inst], G.cam_pos.w), 1.0);
   return G.view_proj * w;
+}
+
+// Leaves and blossom cast shadows through their cut-outs.
+@group(2) @binding(2) var cut_tex: texture_2d<f32>;
+@group(2) @binding(3) var cut_smp: sampler;
+struct SOut { @builtin(position) clip: vec4f, @location(0) uv: vec2f };
+@vertex fn vs_cut(v: MIn) -> SOut {
+  let w = insts[v.inst].model * vec4f(wind(v.pos, v.mat.w, insts[v.inst], G.cam_pos.w), 1.0);
+  return SOut(G.view_proj * w, v.uv);
+}
+@fragment fn fs_cut(i: SOut) {
+  if (textureSample(cut_tex, cut_smp, i.uv).b < 0.5) { discard; }
 }
 `;
 
@@ -54,7 +86,7 @@ struct MOut {
 
 @vertex fn vs(v: MIn) -> MOut {
   let m = insts[v.inst].model;
-  let p = rotor_bend(v.pos, v.mat.w, insts[v.inst].lamp_a.x);
+  let p = wind(rotor_bend(v.pos, v.mat.w, insts[v.inst].lamp_a.x), v.mat.w, insts[v.inst], G.cam_pos.w);
   let w = m * vec4f(p, 1.0);
   var o: MOut;
   o.clip = G.view_proj * w;
@@ -115,6 +147,14 @@ fn lamp_on(inst: u32, code: u32, lpos: vec3f) -> f32 {
   return on;
 }
 
+/** Cut-out alpha that keeps its coverage in the smaller mip levels instead of thinning out. */
+fn cut_alpha(a: f32, uv: vec2f) -> f32 {
+  let size = vec2f(textureDimensions(tex_c, 0));
+  let d = max(dot(dpdx(uv * size), dpdx(uv * size)), dot(dpdy(uv * size), dpdy(uv * size)));
+  let mip = max(0.5 * log2(max(d, 1e-8)), 0.0);
+  return a * (1.0 + mip * 0.25);
+}
+
 @fragment fn fs(i: MOut, @builtin(front_facing) front: bool) -> @location(0) vec4f {
   let ta = textureSample(tex_a, rep_smp, i.uv);
   let tb = textureSample(tex_b, rep_smp, i.uv);
@@ -123,6 +163,9 @@ fn lamp_on(inst: u32, code: u32, lpos: vec3f) -> f32 {
   let dp2 = dpdy(i.wpos);
   let du1 = dpdx(i.uv);
   let du2 = dpdy(i.uv);
+  // Derivatives first, while every pixel of the quad is still running.
+  let ca = cut_alpha(tc.b, i.uv);
+  let cw = fwidth(ca);
 
   let kind = i.mat.w;
   let code = i.mat.z;
@@ -132,7 +175,19 @@ fn lamp_on(inst: u32, code: u32, lpos: vec3f) -> f32 {
   let night = G.sun_dir.w;
   let mirror_pass = G.ground_amb.w > 0.5;
   // The vehicle the player sits in, seen from the driver's seat.
-  let own = tint.a > 1.5;
+  let own = tint.a > 1.5 && tint.a < 3.5;
+
+  var cut = 1.0;
+  if (kind == M_LEAF) {
+    cut = ca;
+    if (A2C) {
+      // Sharpen to about a pixel so alpha to coverage gives a crisp, anti-aliased edge.
+      cut = clamp((cut - 0.5) / max(cw, 1e-4) + 0.5, 0.0, 1.0);
+      if (cut <= 0.0) { discard; }
+    } else if (cut < 0.5) {
+      discard;
+    }
+  }
 
   if (kind == M_ROTOR) {
     // The hub stays solid; the blades thin out as they speed up.
@@ -151,7 +206,8 @@ fn lamp_on(inst: u32, code: u32, lpos: vec3f) -> f32 {
   }
 
   var ng = normalize(i.nrm);
-  if (!front) { ng = -ng; }
+  // Leaf cards carry the crown's outward normal on both sides; everything else turns round.
+  if (!front && kind != M_LEAF) { ng = -ng; }
   let to_cam = G.cam_pos.xyz - i.wpos;
   let dist = length(to_cam);
   let v = to_cam / max(dist, 1e-4);
@@ -205,6 +261,15 @@ fn lamp_on(inst: u32, code: u32, lpos: vec3f) -> f32 {
   c += env(r, i.wpos, height) * fenv * gloss * spec_occ;
 
   var alpha = 1.0;
+  if (kind == M_LEAF) {
+    // Foliage: soft wrapped light, sun shining through from behind, no mirror-like sheen.
+    let wrap = max((dot(n, L) + 0.45) / 1.45, 0.0);
+    let back = pow(max(dot(-v, L), 0.0), 3.0) * 0.55 + 0.12;
+    let thru = base * base * 2.2 * back;
+    let samb = mix(G.ground_amb.rgb * 0.45, sky_amb, n.y * 0.4 + 0.6) * occ;
+    c = base * (sun * wrap * sh + samb) + thru * sun * sh + spec * sun * ndl * sh * 0.25;
+    alpha = cut;
+  }
   if (kind == M_PAINT || kind == M_COAT) {
     // Clear coat: a mirror-smooth layer over the colour, following the panel and not its grain.
     let cv = max(dot(ng, v), 0.001);

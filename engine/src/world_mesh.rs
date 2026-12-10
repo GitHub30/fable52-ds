@@ -6,6 +6,8 @@ use crate::mesh::*;
 
 /// Visual offset of the grass plane below the road surface.
 const GRASS_Y: f32 = -0.035;
+/// Height the trees stand on (the grass).
+pub const TREE_Y: f32 = GRASS_Y;
 const LINE_Y: f32 = 0.018;
 const WHITE: u32 = rgb(236, 236, 230);
 const YELLOW: u32 = rgb(240, 196, 40);
@@ -181,7 +183,7 @@ fn kerb_box(m: &mut Mesh, c: &Course, a: V2, b: V2, out: V2) {
 
 fn tree(m: &mut Mesh, t: &Tree, rng: &mut Rng) {
     let s = t.scale;
-    let base = M4::translate(t.p.v3(GRASS_Y));
+    let base = M4::translate(t.p.v3(0.0));
     let trunk = rgb(96, 72, 52);
     let mt_t = mat(0.95, 0.0, 0.0, kind::PLAIN);
     let mt_f = mat(0.9, 0.0, 0.0, kind::FOLIAGE);
@@ -217,6 +219,15 @@ fn tree(m: &mut Mesh, t: &Tree, rng: &mut Rng) {
             }
         }
     }
+}
+
+/// The simple stand-in for one kind of tree, standing at the origin on y = 0. The game draws
+/// it once per tree, placed, turned and scaled, until the detailed model of the kind is there.
+pub fn tree_mesh(kind: u8) -> Mesh {
+    let mut m = Mesh::new();
+    let mut rng = Rng(0x51ed_270b ^ (kind as u32 * 0x9e37_79b9));
+    tree(&mut m, &Tree { p: v2(0.0, 0.0), scale: 1.0, kind }, &mut rng);
+    m
 }
 
 /// Pole with a yaw-rotated frame at `p`: local +z faces `yaw + 180deg` (towards viewers the
@@ -749,10 +760,6 @@ pub fn build_world(c: &Course) -> Mesh {
     }
     fence(&mut m);
     level_crossing(&mut m, c);
-    let mut rng = Rng(0x51ed_270b);
-    for t in &c.trees {
-        tree(&mut m, t, &mut rng);
-    }
     // Start / goal board near the start position.
     sign_post(&mut m, &Sign { p: v2(34.0, LOOP_Z + HW_MAIN + 1.4), yaw: 0.0, cell: 15, style: 1 });
     mountains(&mut m);
