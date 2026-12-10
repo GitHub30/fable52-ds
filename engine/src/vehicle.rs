@@ -602,8 +602,8 @@ pub fn specs() -> Vec<Spec> {
     // --- Small battery-electric city bus (low floor, about 7 m).
     {
         let front = -3.495;
-        let fa = front + 1.35;
-        let ra = fa + 4.4;
+        let fa = front + 0.86;
+        let ra = fa + 4.76;
         let track = 1.9;
         v.push(Spec {
             key: "evbus",
@@ -618,14 +618,14 @@ pub fn specs() -> Vec<Spec> {
                 Axle { z: fa, track, steer: true, drive: false, dual: false, brake: 0.48, pbrake: false },
                 Axle { z: ra, track: 1.75, steer: false, drive: true, dual: false, brake: 0.52, pbrake: true },
             ],
-            wheel_r: 0.37,
-            wheel_w: 0.22,
+            wheel_r: 0.373,
+            wheel_w: 0.214,
             dual_gap: 0.0,
             mass: 7200.0,
-            com: v3(0.0, 0.95, (fa + ra) * 0.5 + 0.3),
-            wheelbase: 4.4,
+            com: v3(0.0, 0.95, (fa + ra) * 0.5 + 0.2),
+            wheelbase: 4.76,
             rear_z: ra,
-            max_steer: steer_for_radius(7.0, 4.4, track),
+            max_steer: steer_for_radius(7.3, 4.76, track),
             wheel_lock: 4.2 * PI,
             drive_force: 16_000.0,
             power: 135_000.0,
@@ -636,11 +636,11 @@ pub fn specs() -> Vec<Spec> {
             susp_freq: 1.5,
             susp_damp: 0.6,
             susp_bump: 0.1,
-            eye: v3(0.62, 1.95, front + 0.95),
-            steer_pos: v3(0.62, 1.35, front + 0.55),
-            steer_tilt: 60.0 * DEG,
-            steer_r: 0.25,
-            mirrors: [v3(0.0, 2.7, front + 6.9), v3(-1.3, 2.05, front - 0.35), v3(1.33, 2.0, front + 0.05)],
+            eye: v3(0.56, 1.84, -2.375),
+            steer_pos: v3(0.56, 1.255, -2.795),
+            steer_tilt: 62.0 * DEG,
+            steer_r: 0.247,
+            mirrors: [v3(0.0, 2.7, front + 6.9), v3(-1.329, 2.165, -3.824), v3(1.33, 2.165, -3.824)],
             paint: [1.0, 1.0, 1.0],
             hybrid: false,
             electric: true,

@@ -1,0 +1,13 @@
+{
+ "key": "evbus",
+ "sources": [
+  {
+   "file": "sources/evbus.glb"
+  }
+ ],
+ "effort": 4,
+ "origin": {
+  "axle0": -2.635
+ },
+ "beaconY": 9
+}
