@@ -3,6 +3,7 @@
 
 use crate::math::*;
 use crate::props::{Look, Prop};
+use crate::town::{self, Town, GATE_HALF, GATE_Z};
 
 pub const CURB_H: f32 = 0.12;
 pub const CURB_W: f32 = 0.24;
@@ -561,6 +562,7 @@ pub struct Course {
     pub obbs: Vec<Obb>,
     /// Obstacles that give way when hit; `circles` keeps only the fixed ones.
     pub props: Vec<Prop>,
+    pub town: Town,
     pub trees: Vec<Tree>,
     pub poles: Vec<V2>,
     pub cones: Vec<V2>,
@@ -601,6 +603,7 @@ impl Course {
             circles: Vec::new(),
             obbs: Vec::new(),
             props: Vec::new(),
+            town: Town::default(),
             trees: Vec::new(),
             poles: Vec::new(),
             cones: Vec::new(),
@@ -711,7 +714,7 @@ impl Course {
         c.junction(v2(0.0, LOOP_Z), east, HW_MAIN, HW_MAIN, [true, true, true, false], 5.0);
         c.junction(v2(0.0, -LOOP_Z), east, HW_MAIN, HW_MAIN, [true, true, false, true], 5.0);
         c.junction(v2(-LOOP_X, 0.0), north, HW_MAIN, HW_MAIN, [true, true, false, true], 5.0);
-        c.junction(v2(LOOP_X, 0.0), north, HW_MAIN, HW_MAIN, [true, true, true, false], 5.0);
+        c.junction(v2(LOOP_X, 0.0), north, HW_MAIN, HW_MAIN, [true, true, true, true], 5.0);
         // Centre crossroads.
         c.junction(v2(0.0, 0.0), north, HW_MAIN, HW_MAIN, [true, true, true, true], 5.0);
         // R2 ends.
@@ -739,13 +742,15 @@ impl Course {
         c.junction(v2(lcx, -LOOP_Z), east, HW_MAIN, HW_LCRANK, [true, true, false, true], 8.0);
         // Apron entrances (two openings onto the south straight are simply the shared edge).
 
+        town::roads(&mut c);
         c.place_features(south);
+        town::features(&mut c);
         c
     }
 
     /// Add fillets for a junction at `p`. Road A runs along `yaw_a` with half width `hw_a`;
     /// road B is perpendicular with half width `hw_b`. `arms` = [A forward, A back, B left, B right].
-    fn junction(&mut self, p: V2, yaw_a: f32, hw_a: f32, hw_b: f32, arms: [bool; 4], r: f32) {
+    pub(crate) fn junction(&mut self, p: V2, yaw_a: f32, hw_a: f32, hw_b: f32, arms: [bool; 4], r: f32) {
         let fa = V2::from_yaw(yaw_a);
         let fb = fa.left();
         for (ia, sa) in [(0usize, 1.0f32), (1, -1.0)] {
@@ -930,7 +935,10 @@ impl Course {
         self.obbs.push(Obb { c: v2(0.0, z0), ax: v2(1.0, 0.0), hu: (x1 - x0) * 0.5, hw: t, kind: Obstacle::Fence, inv_mass: 0.0, id: NO_ID });
         self.obbs.push(Obb { c: v2(0.0, z1), ax: v2(1.0, 0.0), hu: (x1 - x0) * 0.5, hw: t, kind: Obstacle::Fence, inv_mass: 0.0, id: NO_ID });
         self.obbs.push(Obb { c: v2(x0, (z0 + z1) * 0.5), ax: v2(1.0, 0.0), hu: t, hw: (z1 - z0) * 0.5, kind: Obstacle::Fence, inv_mass: 0.0, id: NO_ID });
-        self.obbs.push(Obb { c: v2(x1, (z0 + z1) * 0.5), ax: v2(1.0, 0.0), hu: t, hw: (z1 - z0) * 0.5, kind: Obstacle::Fence, inv_mass: 0.0, id: NO_ID });
+        // The east side has the gate.
+        let (g0, g1) = (GATE_Z - GATE_HALF, GATE_Z + GATE_HALF);
+        self.obbs.push(Obb { c: v2(x1, (z0 + g0) * 0.5), ax: v2(1.0, 0.0), hu: t, hw: (g0 - z0) * 0.5, kind: Obstacle::Fence, inv_mass: 0.0, id: NO_ID });
+        self.obbs.push(Obb { c: v2(x1, (g1 + z1) * 0.5), ax: v2(1.0, 0.0), hu: t, hw: (z1 - g1) * 0.5, kind: Obstacle::Fence, inv_mass: 0.0, id: NO_ID });
 
         // --- Street lamps along the south straight and apron.
         for x in [-92.0f32, -62.0, 62.0, 92.0] {
@@ -994,7 +1002,7 @@ impl Course {
         }
     }
 
-    fn add_prop(&mut self, look: Look, kind: Obstacle, p: V2, r: f32, yaw: f32, scale: f32) {
+    pub(crate) fn add_prop(&mut self, look: Look, kind: Obstacle, p: V2, r: f32, yaw: f32, scale: f32) {
         self.props.push(Prop::new(look, kind, p, r, yaw, scale));
     }
 

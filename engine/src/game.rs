@@ -662,7 +662,7 @@ impl Game {
                 let spec = &self.specs[a];
                 let v = &self.vehicles[a];
                 let (o, yaw) = (v.origin(spec), v.yaw());
-                let ok = o.x.is_finite() && o.z.is_finite() && o.x.abs() < LOT_X1 && o.z > LOT_Z0 && o.z < LOT_Z1;
+                let ok = o.x.is_finite() && o.z.is_finite() && o.len() < crate::town::TOWN_R;
                 let (o, yaw) = if ok { (o, yaw) } else { (START, 90.0 * DEG) };
                 self.vehicles[a].place(spec, o, yaw, &self.course);
             }
@@ -1080,8 +1080,11 @@ impl Game {
                 }
             }
         }
-        w.p.x = clamp(w.p.x, LOT_X0 + 0.6, LOT_X1 - 0.6);
-        w.p.z = clamp(w.p.z, LOT_Z0 + 0.6, LOT_Z1 - 0.6);
+        // On foot the whole town is open, out to the hills.
+        let lim = crate::town::TOWN_R;
+        if w.p.len() > lim {
+            w.p = w.p * (lim / w.p.len());
+        }
     }
 
     // -----------------------------------------------------------------------------------
@@ -1702,7 +1705,9 @@ impl Game {
         s.push_str(&format!("],\"pass\":{},\"atlasGrid\":{},\"atlas\":[", PASS_SCORE, ATLAS_GRID));
         s.push_str(&ATLAS.iter().map(|c| format!("[{},{},{},{}]", c.0, c.1, c.2, c.3)).collect::<Vec<_>>().join(","));
         s.push_str(&format!("],\"map\":{{\"bounds\":[{},{},{},{}],\"roads\":[", LOT_X0, LOT_Z0, LOT_X1, LOT_Z1));
-        for (i, r) in self.course.roads.iter().enumerate() {
+        // The school's own roads and the gate road; the town lies off the map.
+        let road0 = self.course.town.road0;
+        for (i, r) in self.course.roads.iter().enumerate().filter(|(i, _)| *i < road0 || *i == road0 + 1) {
             if i > 0 {
                 s.push(',');
             }

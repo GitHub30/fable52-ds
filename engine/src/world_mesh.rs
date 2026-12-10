@@ -4,6 +4,7 @@ use crate::course::*;
 use crate::math::*;
 use crate::mesh::*;
 use crate::props::Look;
+use crate::town::{House, Kind, GATE_HALF, GATE_Z};
 
 /// Visual offset of the grass plane below the road surface.
 pub const GRASS_Y: f32 = -0.035;
@@ -390,6 +391,257 @@ fn building(m: &mut Mesh, c: V2, half: V2, h: f32, style: u8) {
     }
 }
 
+const WALLS: [u32; 6] = [rgb(236, 232, 222), rgb(214, 204, 186), rgb(198, 202, 206), rgb(178, 164, 146), rgb(226, 218, 196), rgb(160, 156, 150)];
+const ROOFS: [u32; 6] = [rgb(56, 60, 68), rgb(96, 62, 52), rgb(62, 80, 104), rgb(118, 70, 54), rgb(78, 78, 82), rgb(70, 92, 84)];
+const AWNINGS: [u32; 6] = [rgb(196, 58, 48), rgb(40, 108, 168), rgb(58, 138, 78), rgb(228, 156, 40), rgb(132, 60, 120), rgb(60, 60, 64)];
+
+/// Window quad on a wall of the frame `f`: the wall plane is local z = `z` facing `-z` when
+/// `front`, else `+z`; x and y give the opening.
+fn window(m: &mut Mesh, f: &M4, x0: f32, x1: f32, y0: f32, y1: f32, z: f32, front: bool) {
+    let wm = mat(0.15, 0.0, 0.35, kind::WINDOWS);
+    let glass = rgb(88, 116, 140);
+    let frame = rgb(70, 72, 76);
+    let mt = mat(0.6, 0.3, 0.0, kind::PLAIN);
+    let (o, s) = if front { (-0.03, -1.0) } else { (0.03, 1.0) };
+    let p = |x: f32, y: f32, dz: f32| f.point(v3(x, y, z + o + dz * s));
+    if front {
+        m.quad(p(x1, y0, 0.0), p(x0, y0, 0.0), p(x0, y1, 0.0), p(x1, y1, 0.0), glass, wm);
+    } else {
+        m.quad(p(x0, y0, 0.0), p(x1, y0, 0.0), p(x1, y1, 0.0), p(x0, y1, 0.0), glass, wm);
+    }
+    // Sill.
+    let c = f.point(v3((x0 + x1) * 0.5, y0 - 0.04, z + s * 0.06));
+    let q = Quat::from_yaw(f.dir(v3(0.0, 0.0, -1.0)).xz().yaw());
+    m.boxm(&M4::from_rt(q, c), v3((x1 - x0) * 0.5 + 0.06, 0.04, 0.07), frame, mt);
+}
+
+/// Windows along a wall at local z (front or back), centred, per floor.
+fn window_rows(m: &mut Mesh, f: &M4, w: f32, z: f32, front: bool, floors: i32, fh: f32, pitch: f32, ww: f32, wh: f32, skip_door: bool) {
+    let n = ((w - 1.6) / pitch).floor().max(1.0) as i32;
+    let span = n as f32 * pitch;
+    for fl in 0..floors {
+        let y0 = 0.9 + fl as f32 * fh;
+        for i in 0..n {
+            let x = -span * 0.5 + (i as f32 + 0.5) * pitch;
+            if skip_door && fl == 0 && i == 0 {
+                continue;
+            }
+            window(m, f, x - ww * 0.5, x + ww * 0.5, y0, y0 + wh, z, front);
+        }
+    }
+}
+
+/// Gable roof over a w x d plan at eave height h, ridge along local x.
+fn gable(m: &mut Mesh, f: &M4, w: f32, d: f32, h: f32, rise: f32, wall: u32, roof: u32) {
+    let o = 0.45;
+    let (hx, hz) = (w * 0.5 + o, d * 0.5 + o);
+    let p = |x: f32, y: f32, z: f32| f.point(v3(x, y, z));
+    let mr = mat(0.7, 0.1, 0.0, kind::PLAIN);
+    let ye = h - o * rise / (d * 0.5);
+    let top = h + rise;
+    // Slopes, front (-z) and back.
+    m.quad(p(hx, ye, -hz), p(-hx, ye, -hz), p(-hx, top, 0.0), p(hx, top, 0.0), roof, mr);
+    m.quad(p(-hx, ye, hz), p(hx, ye, hz), p(hx, top, 0.0), p(-hx, top, 0.0), roof, mr);
+    // Undersides so the overhang is not see-through from below.
+    m.quad(p(-hx, ye, -hz), p(hx, ye, -hz), p(hx, top - 0.02, 0.0), p(-hx, top - 0.02, 0.0), shade(roof, 0.6), mr);
+    m.quad(p(hx, ye, hz), p(-hx, ye, hz), p(-hx, top - 0.02, 0.0), p(hx, top - 0.02, 0.0), shade(roof, 0.6), mr);
+    // Gable ends.
+    let mw = mat(0.85, 0.0, 0.0, kind::CONCRETE);
+    let (gx, gz) = (w * 0.5, d * 0.5);
+    m.tri(p(gx, h, -gz), p(gx, top - rise * o / (d * 0.5 + o) * 0.0, 0.0), p(gx, h, gz), wall, mw);
+    m.tri(p(-gx, h, gz), p(-gx, top, 0.0), p(-gx, h, -gz), wall, mw);
+}
+
+fn town_house(m: &mut Mesh, h: &House) {
+    let f = M4::from_rt(Quat::from_yaw(h.yaw), h.c.v3(GRASS_Y));
+    let (w, d) = (h.w, h.d);
+    let tone = h.tone as usize % 6;
+    let mw = mat(0.85, 0.0, 0.0, kind::CONCRETE);
+    let mt = mat(0.6, 0.2, 0.0, kind::PLAIN);
+    let wall = WALLS[tone];
+    match h.kind {
+        Kind::House | Kind::Farm => {
+            let farm = h.kind == Kind::Farm;
+            let wall = if farm { [rgb(214, 206, 188), rgb(120, 96, 72), rgb(230, 226, 214)][tone % 3] } else { wall };
+            m.boxm(&f.mul(&M4::translate(v3(0.0, h.h * 0.5, 0.0))), v3(w * 0.5, h.h * 0.5, d * 0.5), wall, mw);
+            // Foundation band.
+            m.boxm(&f.mul(&M4::translate(v3(0.0, 0.2, 0.0))), v3(w * 0.5 + 0.04, 0.24, d * 0.5 + 0.04), rgb(150, 150, 146), mw);
+            let roof = if farm { [rgb(70, 74, 82), rgb(52, 56, 64), rgb(110, 66, 50)][tone % 3] } else { ROOFS[(tone + h.c.x.abs() as usize) % 6] };
+            gable(m, &f, w, d, h.h, d * 0.3, wall, roof);
+            let floors = if h.h > 4.5 { 2 } else { 1 };
+            window_rows(m, &f, w, -d * 0.5, true, floors, 2.7, 2.6, 1.5, 1.2, true);
+            window_rows(m, &f, w, d * 0.5, false, floors, 2.7, 3.2, 1.4, 1.0, false);
+            // Front door and its canopy.
+            let dx = -(((w - 1.6) / 2.6).floor().max(1.0) * 2.6) * 0.5 + 1.3;
+            let door = [f.point(v3(dx + 0.5, 0.2, -d * 0.5 - 0.03)), f.point(v3(dx - 0.5, 0.2, -d * 0.5 - 0.03)), f.point(v3(dx - 0.5, 2.2, -d * 0.5 - 0.03)), f.point(v3(dx + 0.5, 2.2, -d * 0.5 - 0.03))];
+            m.quad(door[0], door[1], door[2], door[3], rgb(92, 70, 54), mat(0.6, 0.0, 0.0, kind::PLAIN));
+            m.boxm(&f.mul(&M4::translate(v3(dx, 2.45, -d * 0.5 - 0.45))), v3(0.8, 0.05, 0.45), rgb(90, 92, 96), mt);
+            if !farm && h.h > 4.5 && tone % 2 == 0 {
+                // Balcony on the upper floor.
+                let y = 2.85;
+                m.boxm(&f.mul(&M4::translate(v3(w * 0.15, y, -d * 0.5 - 0.6))), v3(w * 0.3, 0.08, 0.6), rgb(200, 198, 192), mw);
+                m.boxm(&f.mul(&M4::translate(v3(w * 0.15, y + 0.55, -d * 0.5 - 1.17))), v3(w * 0.3, 0.5, 0.03), rgb(180, 182, 186), mt);
+            }
+            // Block wall along the front of the plot, open at the drive and the door.
+            let zf = -d * 0.5 - 2.4;
+            let block = rgb(176, 174, 168);
+            for (a, b) in [(-w * 0.5 - 0.6, dx - 0.9), (dx + 0.9, w * 0.5 - 3.0)] {
+                if b - a > 0.4 {
+                    m.boxm(&f.mul(&M4::translate(v3((a + b) * 0.5, 0.55, zf))), v3((b - a) * 0.5, 0.6, 0.08), block, mw);
+                }
+            }
+        }
+        Kind::Shed => {
+            m.boxm(&f.mul(&M4::translate(v3(0.0, h.h * 0.5, 0.0))), v3(w * 0.5, h.h * 0.5, d * 0.5), rgb(124, 112, 98), mt);
+            gable(m, &f, w, d, h.h, 0.9, rgb(124, 112, 98), rgb(150, 154, 158));
+            let p = |x: f32, y: f32| f.point(v3(x, y, -d * 0.5 - 0.03));
+            m.quad(p(2.0, 0.0), p(-2.0, 0.0), p(-2.0, 2.5), p(2.0, 2.5), rgb(60, 58, 56), mt);
+        }
+        Kind::Flats => {
+            let floors = (h.h / 3.0).round() as i32;
+            m.boxm(&f.mul(&M4::translate(v3(0.0, h.h * 0.5, 0.0))), v3(w * 0.5, h.h * 0.5, d * 0.5), wall, mw);
+            m.boxm(&f.mul(&M4::translate(v3(0.0, h.h + 0.35, 0.0))), v3(w * 0.5 + 0.1, 0.35, d * 0.5 + 0.1), shade(wall, 0.85), mw);
+            window_rows(m, &f, w, d * 0.5, false, floors, 3.0, 3.0, 1.6, 1.3, false);
+            window_rows(m, &f, w, -d * 0.5, true, floors, 3.0, 3.6, 2.2, 1.9, false);
+            // Balconies along the front, a slab and a rail per floor.
+            for fl in 1..floors {
+                let y = fl as f32 * 3.0;
+                m.boxm(&f.mul(&M4::translate(v3(0.0, y, -d * 0.5 - 0.7))), v3(w * 0.5, 0.1, 0.7), rgb(206, 204, 198), mw);
+                m.boxm(&f.mul(&M4::translate(v3(0.0, y + 0.6, -d * 0.5 - 1.38))), v3(w * 0.5, 0.5, 0.04), shade(wall, 0.92), mw);
+            }
+            // Stair core on one end.
+            m.boxm(&f.mul(&M4::translate(v3(w * 0.5 + 1.2, h.h * 0.5, 0.0))), v3(1.2, h.h * 0.5, 2.0), shade(wall, 0.9), mw);
+        }
+        Kind::Shop => {
+            m.boxm(&f.mul(&M4::translate(v3(0.0, h.h * 0.5, 0.0))), v3(w * 0.5, h.h * 0.5, d * 0.5), wall, mw);
+            m.boxm(&f.mul(&M4::translate(v3(0.0, h.h + 0.3, -0.2))), v3(w * 0.5, 0.3, d * 0.5 + 0.2), shade(wall, 0.8), mw);
+            // Shop front: glass, an awning and a sign band above it.
+            window(m, &f, -w * 0.5 + 0.4, w * 0.5 - 0.4, 0.1, 2.5, -d * 0.5, true);
+            let aw = AWNINGS[(tone + h.c.z.abs() as usize) % 6];
+            let p = |x: f32, y: f32, z: f32| f.point(v3(x, y, z));
+            let z0 = -d * 0.5;
+            m.quad(p(w * 0.5 - 0.2, 2.6, z0 - 1.3), p(-w * 0.5 + 0.2, 2.6, z0 - 1.3), p(-w * 0.5 + 0.2, 3.1, z0), p(w * 0.5 - 0.2, 3.1, z0), aw, mat(0.8, 0.0, 0.0, kind::PLAIN));
+            m.quad(p(-w * 0.5 + 0.2, 2.6, z0 - 1.3), p(w * 0.5 - 0.2, 2.6, z0 - 1.3), p(w * 0.5 - 0.2, 3.08, z0), p(-w * 0.5 + 0.2, 3.08, z0), shade(aw, 0.5), mat(0.8, 0.0, 0.0, kind::PLAIN));
+            m.boxm(&f.mul(&M4::translate(v3(0.0, 3.55, z0 - 0.08))), v3(w * 0.5 - 0.6, 0.35, 0.06), rgb(244, 240, 228), mat(0.5, 0.0, 0.4, kind::NIGHTLAMP));
+            let floors = (h.h / 3.2).round() as i32;
+            if floors > 1 {
+                for fl in 1..floors {
+                    let y0 = fl as f32 * 3.2 + 0.9;
+                    let n = ((w - 1.6) / 2.8).floor().max(1.0) as i32;
+                    for i in 0..n {
+                        let x = -(n as f32 * 2.8) * 0.5 + (i as f32 + 0.5) * 2.8;
+                        window(m, &f, x - 0.8, x + 0.8, y0, y0 + 1.3, z0, true);
+                    }
+                }
+            }
+        }
+        Kind::Store => {
+            // Convenience store: a white box with a glass front and coloured bands (no brand).
+            m.boxm(&f.mul(&M4::translate(v3(0.0, h.h * 0.5, 0.0))), v3(w * 0.5, h.h * 0.5, d * 0.5), rgb(244, 244, 240), mw);
+            let z0 = -d * 0.5;
+            window(m, &f, -w * 0.5 + 0.6, w * 0.5 - 4.0, 0.05, 2.7, z0, true);
+            let p = |x: f32, y: f32| f.point(v3(x, y, z0 - 0.03));
+            m.quad(p(w * 0.5 - 1.2, 0.0), p(w * 0.5 - 3.2, 0.0), p(w * 0.5 - 3.2, 2.5), p(w * 0.5 - 1.2, 2.5), rgb(80, 110, 132), mat(0.15, 0.0, 0.35, kind::WINDOWS));
+            for (y, col) in [(3.05f32, rgb(40, 150, 90)), (3.45, rgb(250, 150, 40)), (3.85, rgb(40, 110, 190))] {
+                m.boxm(&f.mul(&M4::translate(v3(0.0, y, z0 - 0.06))), v3(w * 0.5 + 0.02, 0.18, 0.06), col, mat(0.5, 0.0, 0.5, kind::NIGHTLAMP));
+            }
+            m.boxm(&f.mul(&M4::translate(v3(0.0, 2.85, z0 - 0.9))), v3(w * 0.5, 0.06, 0.9), rgb(230, 230, 226), mw);
+            // Pole sign by the street.
+            let ps = f.mul(&M4::translate(v3(-w * 0.5 + 0.5, 0.0, z0 - 13.2)));
+            m.frustum(&ps, 0.14, 0.12, 6.0, 8, rgb(150, 152, 156), mat(0.5, 0.6, 0.0, kind::PLAIN), false);
+            m.boxm(&ps.mul(&M4::translate(v3(0.0, 6.4, 0.0))), v3(1.1, 0.8, 0.2), rgb(248, 248, 244), mat(0.4, 0.0, 0.6, kind::NIGHTLAMP));
+            for (y, col) in [(6.0f32, rgb(40, 150, 90)), (6.4, rgb(250, 150, 40)), (6.8, rgb(40, 110, 190))] {
+                m.boxm(&ps.mul(&M4::translate(v3(0.0, y, 0.0))), v3(1.12, 0.12, 0.22), col, mat(0.4, 0.0, 0.6, kind::NIGHTLAMP));
+            }
+        }
+    }
+}
+
+/// A sagging wire between two points as a few thin boxes.
+fn wire(m: &mut Mesh, a: V3, b: V3, sag: f32) {
+    let n = 4;
+    let col = rgb(34, 34, 36);
+    let mt = mat(0.5, 0.4, 0.0, kind::PLAIN);
+    let at = |t: f32| a.lerp(b, t) - v3(0.0, sag * 4.0 * t * (1.0 - t), 0.0);
+    for k in 0..n {
+        let (p, q) = (at(k as f32 / n as f32), at((k + 1) as f32 / n as f32));
+        let d = q - p;
+        let len = d.len();
+        let y = d.norm();
+        let x = y.cross(V3::UP).norm();
+        let z = x.cross(y);
+        let f = M4::from_basis(x, y, z, p);
+        m.frustum(&f, 0.012, 0.012, len, 3, col, mt, false);
+    }
+}
+
+fn town(m: &mut Mesh, c: &Course) {
+    let t = &c.town;
+    for h in &t.houses {
+        town_house(m, h);
+    }
+    // Paddies: flooded fields inside low earth banks.
+    let water = rgb(92, 118, 96);
+    let bank = rgb(112, 132, 74);
+    for p in &t.paddies {
+        flat_patch(m, *p, -0.015, 30.0, water, mat(0.12, 0.0, 0.0, kind::PLAIN));
+        for k in 0..4 {
+            let (a, b) = (p[k], p[(k + 1) % 4]);
+            let lo = v2(a.x.min(b.x) - 0.35, a.z.min(b.z) - 0.35);
+            let hi = v2(a.x.max(b.x) + 0.35, a.z.max(b.z) + 0.35);
+            m.box_mm(lo.v3(GRASS_Y), hi.v3(0.12), bank, mat(1.0, 0.0, 0.0, kind::GRASS));
+        }
+    }
+    // Driveways and the car park's lines.
+    for (a, b, hw) in &t.drives {
+        let d = *b - *a;
+        let len = d.len();
+        if len > 0.5 {
+            m.ground_quad((*a + *b) * 0.5, d * (1.0 / len), *hw, len * 0.5, 0.004, rgb(170, 168, 162), mat(0.9, 0.0, 0.0, kind::CONCRETE));
+        }
+    }
+    for (p, d, hl) in &t.lines {
+        m.ground_quad(*p, *d, 0.06, *hl, LINE_Y, WHITE, mat(0.75, 0.0, 0.0, kind::PAINTLINE));
+    }
+    // Utility poles: concrete, a cross-arm, a transformer on some, a lamp facing the road.
+    let conc = rgb(170, 168, 160);
+    let mc = mat(0.8, 0.0, 0.0, kind::CONCRETE);
+    let tops: Vec<(V3, V3)> = t
+        .poles
+        .iter()
+        .enumerate()
+        .map(|(i, p)| {
+            // Cross-arm across the line of the poles.
+            let next = t.wires.iter().find(|w| w.0 == i || w.1 == i).map(|w| if w.0 == i { t.poles[w.1] } else { t.poles[w.0] });
+            let along = next.map(|q| (q - *p).norm()).unwrap_or(v2(1.0, 0.0));
+            (p.v3(8.6), along.left().v3(0.0))
+        })
+        .collect();
+    for (i, p) in t.poles.iter().enumerate() {
+        m.frustum(&M4::translate(p.v3(GRASS_Y)), 0.17, 0.11, 9.2, 8, conc, mc, true);
+        let (top, across) = tops[i];
+        let q = Quat::from_yaw(across.xz().yaw());
+        m.boxm(&M4::from_rt(q, top), v3(0.05, 0.05, 0.75), rgb(110, 112, 116), mat(0.5, 0.6, 0.0, kind::PLAIN));
+        if i % 4 == 1 {
+            m.frustum(&M4::translate(p.v3(6.2) + across * 0.32), 0.24, 0.24, 0.9, 8, rgb(150, 154, 152), mat(0.5, 0.3, 0.0, kind::PLAIN), true);
+        }
+        if i % 2 == 0 {
+            let lamp = top - v3(0.0, 2.6, 0.0) + across * 0.0;
+            m.boxm(&M4::translate(lamp), v3(0.12, 0.06, 0.12), rgb(255, 240, 210), mat(0.4, 0.0, 1.0, kind::NIGHTLAMP));
+        }
+    }
+    for (a, b) in &t.wires {
+        let (ta, xa) = tops[*a];
+        let (tb, xb) = tops[*b];
+        for k in [-0.6f32, 0.0, 0.6] {
+            let pa = ta + xa * k + v3(0.0, 0.08, 0.0);
+            let pb = tb + xb * k + v3(0.0, 0.08, 0.0);
+            wire(m, pa, pb, 0.35);
+        }
+        wire(m, ta - v3(0.0, 1.4, 0.0), tb - v3(0.0, 1.4, 0.0), 0.25);
+    }
+}
+
 fn fence(m: &mut Mesh) {
     let green = rgb(58, 122, 96);
     let mt = mat(0.6, 0.4, 0.0, kind::PLAIN);
@@ -409,9 +661,18 @@ fn fence(m: &mut Mesh) {
         }
     };
     side(v2(x0, z0), v2(x1, z0));
-    side(v2(x1, z0), v2(x1, z1));
+    side(v2(x1, z0), v2(x1, GATE_Z - GATE_HALF));
+    side(v2(x1, GATE_Z + GATE_HALF), v2(x1, z1));
     side(v2(x1, z1), v2(x0, z1));
     side(v2(x0, z1), v2(x0, z0));
+    // Gate pillars with the school's name plate facing the street.
+    for sz in [-1.0f32, 1.0] {
+        let z = GATE_Z + sz * (GATE_HALF + 0.3);
+        m.box_mm(v3(x1 - 0.3, GRASS_Y, z - 0.3), v3(x1 + 0.3, 2.2, z + 0.3), rgb(214, 208, 196), mat(0.85, 0.0, 0.0, kind::CONCRETE));
+        m.box_mm(v3(x1 - 0.36, 2.2, z - 0.36), v3(x1 + 0.36, 2.32, z + 0.36), rgb(170, 166, 158), mat(0.85, 0.0, 0.0, kind::CONCRETE));
+    }
+    let (zb, xb) = (GATE_Z + GATE_HALF + 0.3, x1 + 0.31);
+    atlas_quad(m, [v3(xb, 1.2, zb + 0.28), v3(xb, 1.2, zb - 0.28), v3(xb, 1.9, zb - 0.28), v3(xb, 1.9, zb + 0.28)], 14, 0.6);
 }
 
 fn level_crossing(m: &mut Mesh, c: &Course) {
@@ -776,6 +1037,7 @@ pub fn build_world(c: &Course) -> Mesh {
         building(&mut m, *bc, *half, *h, *style);
     }
     fence(&mut m);
+    town(&mut m, c);
     level_crossing(&mut m, c);
     // Start / goal board near the start position.
     sign_post(&mut m, &Sign { p: v2(34.0, LOOP_Z + HW_MAIN + 1.4), yaw: 0.0, cell: 15, style: 1 });

@@ -10,6 +10,7 @@ pub mod math;
 pub mod mesh;
 pub mod physics;
 pub mod props;
+pub mod town;
 pub mod vehicle;
 pub mod world_mesh;
 
