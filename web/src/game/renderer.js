@@ -413,7 +413,7 @@ export class Renderer {
       this.vehDist[vi] = Math.hypot(inst[k + 12] - globals[48], inst[k + 13] - globals[49], inst[k + 14] - globals[50]);
       this.vehOwn[vi] = draws[i + 3] & COCKPIT ? 1 : 0;
     }
-    if (this.frames++ % 20 === 0 && this.modelsReady) this.models.plan(Math.round(hud[HUD.VEHICLE]), this.vehDist);
+    if (this.frames++ % 20 === 0 && this.modelsReady) this.models.plan(hud[HUD.ON_FOOT] ? -1 : Math.round(hud[HUD.VEHICLE]), this.vehDist);
   }
 
   /** Level of detail for a vehicle in a view: 0 main, 1 mirror, 2 shadow. */

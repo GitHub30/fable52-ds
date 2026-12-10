@@ -243,7 +243,8 @@ export class Models {
 
   /**
    * Tell the loader which vehicles matter now.
-   * @param {number} active index of the vehicle in use
+   * @param {number} active index of the vehicle in use, or -1 on foot (the one left behind
+   *   then gives its place to the vehicle walked up to)
    * @param {Float32Array} dist distance from the camera per vehicle
    */
   plan(active, dist) {
@@ -262,7 +263,11 @@ export class Models {
       m.wantNear = near;
     }
     const trees = this.frugal ? [] : this.list.map((m, i) => i).filter((i) => this.list[i]?.tree);
-    this.order = this.frugal ? ids.filter((i) => i === active) : [ids[0], ...trees, ...ids.slice(1)].filter((i) => i !== undefined);
+    // The vehicle in use and those close to the camera come before the street trees, so the
+    // one being walked up to sharpens first; the rest follow the trees.
+    const close = ids.filter((i) => this.list[i].wantNear);
+    const rest = ids.filter((i) => !this.list[i].wantNear);
+    this.order = this.frugal ? ids.filter((i) => i === active) : [...close, ...trees, ...rest];
     this.pump();
   }
 
@@ -275,10 +280,12 @@ export class Models {
         if (!m.near) return () => this.load(m, true);
         continue;
       }
-      if (!m.far) return () => this.load(m, false);
+      // A vehicle close by goes straight to full detail instead of first fetching the light one.
       if (m.wantNear && !m.near) return () => this.load(m, true);
-      // Full geometry nobody has looked at for a while makes room for the next vehicle.
-      if (!m.wantNear && m.near && now - m.seen > 5000) return () => this.release(m);
+      if (!m.far && !m.near) return () => this.load(m, false);
+      // Full geometry nobody has looked at for a while makes room for the next vehicle,
+      // once the light one is there to take its place.
+      if (!m.wantNear && m.near && now - m.seen > 5000) return m.far ? () => this.release(m) : () => this.load(m, false);
     }
     return null;
   }
