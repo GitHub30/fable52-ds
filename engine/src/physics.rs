@@ -80,6 +80,22 @@ pub struct HitEvent {
     pub speed: f32,
 }
 
+/// What a vehicle shoved while it moved: a prop or another vehicle.
+#[derive(Clone, Copy, Debug)]
+pub enum Target {
+    Prop(u16),
+    Vehicle(u16),
+}
+
+/// Impulse on the obstacle, how far it was pushed out of the way, and the contact point.
+#[derive(Clone, Copy, Debug)]
+pub struct Push {
+    pub target: Target,
+    pub j: V2,
+    pub shift: V2,
+    pub at: V2,
+}
+
 #[derive(Clone)]
 pub struct Vehicle {
     pub spec: usize,
@@ -102,6 +118,7 @@ pub struct Vehicle {
     /// Longitudinal acceleration (m/s^2), smoothed.
     pub accel: f32,
     pub hits: Vec<HitEvent>,
+    pub pushes: Vec<Push>,
     pub drive_out: f32,
     pub skid: f32,
     prev_speed: f32,
@@ -114,7 +131,7 @@ pub fn footprint(spec: &Spec, pos: V3, rot: Quat) -> Obb {
     let mid = (spec.front + spec.rear) * 0.5 - spec.com.z;
     let c = pos.xz() - f * mid;
     // Obb local +u = `ax`; use the vehicle's forward as u.
-    Obb { c, ax: f, hu: spec.len * 0.5, hw: spec.half_width(), kind: Obstacle::Vehicle }
+    Obb { c, ax: f, hu: spec.len * 0.5, hw: spec.half_width(), kind: Obstacle::Vehicle, inv_mass: 0.0, id: NO_ID }
 }
 
 impl Vehicle {
@@ -181,6 +198,7 @@ impl Vehicle {
             speed: 0.0,
             accel: 0.0,
             hits: Vec::new(),
+            pushes: Vec::new(),
             drive_out: 0.0,
             skid: 0.0,
             prev_speed: 0.0,
@@ -220,7 +238,7 @@ impl Vehicle {
         self.rot.rot(v3(l.x / self.inertia.x, l.y / self.inertia.y, l.z / self.inertia.z))
     }
 
-    fn apply_impulse(&mut self, j: V3, r: V3) {
+    pub fn apply_impulse(&mut self, j: V3, r: V3) {
         self.vel += j * (1.0 / self.mass);
         let t = r.cross(j);
         self.ang += self.inv_inertia(t);
@@ -516,7 +534,36 @@ impl Vehicle {
                 }
             };
             let contact = me.c + u * cu + wv * cw;
-            self.resolve(n, pen, contact, c.kind);
+            self.resolve(n, pen, contact, c.kind, 0.0);
+        }
+        for (k, pr) in course.props.iter().enumerate() {
+            let Some((pc, pr_r)) = pr.shape() else { continue };
+            let q = pc - me.c;
+            if q.x.abs() > reach + pr_r || q.z.abs() > reach + pr_r {
+                continue;
+            }
+            let (lu, lw) = (q.dot(u), q.dot(wv));
+            let (cu, cw) = (clamp(lu, -me.hu, me.hu), clamp(lw, -me.hw, me.hw));
+            let (du, dw) = (lu - cu, lw - cw);
+            let d2 = du * du + dw * dw;
+            if d2 >= pr_r * pr_r {
+                continue;
+            }
+            let (n, pen) = if d2 > 1e-8 {
+                let d = d2.sqrt();
+                ((u * du + wv * dw) * (1.0 / d), pr_r - d)
+            } else {
+                let pu = me.hu - lu.abs();
+                let pw = me.hw - lw.abs();
+                if pu < pw { (u * lu.signum(), pu + pr_r) } else { (wv * lw.signum(), pw + pr_r) }
+            };
+            let contact = me.c + u * cu + wv * cw;
+            let (j, shift) = self.resolve(n, pen, contact, pr.kind, pr.inv_mass());
+            if j != 0.0 || shift != 0.0 || pr.inv_mass() == 0.0 && pen > 0.0 {
+                // Trees feel the blow even though they hold.
+                let jj = if pr.inv_mass() == 0.0 { j.max(0.0) } else { j };
+                self.pushes.push(Push { target: Target::Prop(k as u16), j: n * jj, shift: n * shift, at: contact });
+            }
         }
         for o in course.obbs.iter().chain(extra.iter()) {
             let q = o.c - me.c;
@@ -525,26 +572,37 @@ impl Vehicle {
                 continue;
             }
             if let Some((n, pen, contact)) = sat(&me, o) {
-                self.resolve(n, pen, contact, o.kind);
+                let (j, shift) = self.resolve(n, pen, contact, o.kind, o.inv_mass);
+                if o.id != NO_ID && (j > 0.0 || shift > 0.0) {
+                    self.pushes.push(Push { target: Target::Vehicle(o.id), j: n * j, shift: n * shift, at: contact });
+                }
             }
         }
     }
 
-    /// Push the vehicle out along -n and cancel the approach velocity.
-    fn resolve(&mut self, n: V2, pen: f32, contact: V2, kind: Obstacle) {
+    /// Push the vehicle out along -n and cancel the approach velocity. `inv_o` is the
+    /// obstacle's inverse mass (0 when it does not move); it takes its share of both.
+    /// Returns the impulse given to the obstacle along n and how far it was pushed.
+    fn resolve(&mut self, n: V2, pen: f32, contact: V2, kind: Obstacle, inv_o: f32) -> (f32, f32) {
         let n3 = v3(n.x, 0.0, n.z);
-        self.pos -= n3 * pen;
+        let share = inv_o / (inv_o + 1.0 / self.mass);
+        self.pos -= n3 * (pen * (1.0 - share));
         let r = v3(contact.x - self.pos.x, 0.0, contact.z - self.pos.z);
         let vp = self.vel + self.ang.cross(r);
         let vn = vp.dot(n3);
+        let mut jo = 0.0;
         if vn > 0.0 {
-            let m = self.eff_mass(r, n3);
-            let j = -(1.15) * vn * m;
-            self.apply_impulse(n3 * j, r);
+            let m = 1.0 / (1.0 / self.eff_mass(r, n3) + inv_o);
+            let e = if inv_o > 0.0 { 0.1 } else { 0.15 };
+            let j = (1.0 + e) * vn * m;
+            self.apply_impulse(n3 * -j, r);
+            jo = j;
+            // Knocking over a cone is not a crash for the vehicle, but the lesson still sees it.
             if vn > 0.15 {
                 self.hits.push(HitEvent { kind, speed: vn });
             }
         }
+        (jo, pen * share)
     }
 
     fn update_engine(&mut self, spec: &Spec, dt: f32) {

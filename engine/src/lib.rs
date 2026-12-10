@@ -9,6 +9,7 @@ pub mod lesson;
 pub mod math;
 pub mod mesh;
 pub mod physics;
+pub mod props;
 pub mod vehicle;
 pub mod world_mesh;
 
@@ -175,4 +176,12 @@ pub extern "C" fn photo_cam(on: u32, ex: f32, ey: f32, ez: f32, tx: f32, ty: f32
     } else {
         None
     };
+}
+/// Free drive only: puts the vehicle in use at a ground point, running, in drive. For
+/// screenshots and tests.
+#[no_mangle]
+pub extern "C" fn place(x: f32, z: f32, yaw: f32) {
+    if x.is_finite() && z.is_finite() && yaw.is_finite() {
+        game().place_active(math::v2(x, z), yaw);
+    }
 }

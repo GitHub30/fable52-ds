@@ -5,9 +5,10 @@ use crate::course::*;
 use crate::lesson::*;
 use crate::math::*;
 use crate::mesh::*;
-use crate::physics::{footprint, Gear, Vehicle};
+use crate::physics::{footprint, Gear, Push, Target, Vehicle};
+use crate::props::Look;
 use crate::vehicle::{build_vehicle, specs, Air, Class, Spec};
-use crate::world_mesh::{build_world, tree_mesh, ATLAS, ATLAS_GRID, TREE_Y};
+use crate::world_mesh::{build_world, prop_mesh, ATLAS, ATLAS_GRID, GRASS_Y, TREE_Y};
 
 pub const GLOBALS_F32: usize = 92;
 pub const CAM_SLOTS: usize = 5;
@@ -56,6 +57,8 @@ const PROP_ARM: u32 = 3;
 const PROP_LEG: u32 = 4;
 /// The three kinds of tree: broadleaf, conifer, cherry.
 const PROP_TREE: u32 = 5;
+/// Pole, cone and street lamp follow the trees; then one mesh per sign and signal.
+const PROP_POLE: u32 = 8;
 pub const TREE_KINDS: [&str; 3] = ["tree_broad", "tree_conifer", "tree_cherry"];
 
 // HUD slots.
@@ -222,6 +225,11 @@ pub struct Game {
     env_cur: [f32; 20],
     pub paused: bool,
     hit_pulse: f32,
+    /// Per vehicle: seconds at rest while it is being shoved about, or -1 while parked.
+    veh_awake: Vec<f32>,
+    /// Mesh id per prop, and the props in mesh order for drawing.
+    prop_mesh: Vec<u32>,
+    prop_order: Vec<usize>,
     route_ver: u32,
     aspect: f32,
     // Outputs.
@@ -306,9 +314,36 @@ impl Game {
         for m in walker_meshes() {
             meshes.push(m);
         }
+        // Props: shared meshes for trees (by kind), poles, cones and lamps; signs and signals
+        // each have their own.
         for k in 0..TREE_KINDS.len() as u8 {
-            meshes.push(tree_mesh(k));
+            meshes.push(crate::world_mesh::tree_mesh(k));
         }
+        let shared = [Look::Pole, Look::Cone, Look::Lamp];
+        for l in shared {
+            meshes.push(prop_mesh(&course, l));
+        }
+        let mut prop_mesh_ids = Vec::new();
+        let mut unique = 0;
+        for p in &course.props {
+            let id = match p.look {
+                Look::Tree(k) => props + PROP_TREE + course.trees[k as usize].kind as u32,
+                Look::Pole => props + PROP_POLE,
+                Look::Cone => props + PROP_POLE + 1,
+                Look::Lamp => props + PROP_POLE + 2,
+                l => {
+                    // Ids count mesh table slots, which repeat the wheel meshes: count from `props`.
+                    meshes.push(prop_mesh(&course, l));
+                    unique += 1;
+                    props + PROP_POLE + 2 + unique
+                }
+            };
+            prop_mesh_ids.push(id);
+        }
+        let prop_mesh = prop_mesh_ids;
+        let mut prop_order: Vec<usize> = (0..prop_mesh.len()).collect();
+        prop_order.sort_by_key(|&k| prop_mesh[k]);
+        let n_veh = specs.len();
         let mut verts = Vec::new();
         let mut indices = Vec::new();
         let mut mesh_table = Vec::new();
@@ -363,6 +398,9 @@ impl Game {
             env_cur: [0.0; 20],
             paused: false,
             hit_pulse: 0.0,
+            veh_awake: vec![-1.0; n_veh],
+            prop_mesh,
+            prop_order,
             route_ver: 0,
             aspect: 16.0 / 9.0,
             globals: vec![0.0; GLOBALS_F32 * CAM_SLOTS],
@@ -393,6 +431,10 @@ impl Game {
     // Mode changes
 
     fn park_all(&mut self) {
+        self.course.reset_props();
+        for t in &mut self.veh_awake {
+            *t = -1.0;
+        }
         for i in 0..self.vehicles.len() {
             let (x, z, yaw) = PARKING[i];
             let spec = &self.specs[i];
@@ -495,6 +537,21 @@ impl Game {
         self.route_ver += 1;
         self.cam_init = false;
         self.cam_orbit = (0.0, 0.0);
+    }
+
+    pub fn place_active(&mut self, p: V2, yaw: f32) {
+        if self.mode != MODE_FREE || self.on_foot || self.specs[self.active].class == Class::Air {
+            return;
+        }
+        let a = self.active;
+        let spec = self.specs[a].clone();
+        let v = &mut self.vehicles[a];
+        v.place(&spec, p, yaw, &self.course);
+        v.engine_on = true;
+        v.ctl.gear = Gear::D;
+        v.ctl.pbrake = false;
+        self.cabins[a].belt = true;
+        self.cam_init = false;
     }
 
     pub fn set_env(&mut self, e: u8) {
@@ -673,6 +730,7 @@ impl Game {
     fn blocked(&self, p: V2) -> bool {
         self.course.obbs.iter().any(|o| obb_dist(o, p) < 0.35)
             || self.course.circles.iter().any(|c| c.p.dist(p) < c.r + 0.35)
+            || self.course.props.iter().filter_map(|c| c.shape()).any(|(c, r)| c.dist(p) < r + 0.35)
             || self
                 .vehicles
                 .iter()
@@ -708,6 +766,74 @@ impl Game {
     }
 
     fn simulate(&mut self, dt: f32) {
+        self.simulate_active(dt);
+        self.knock_on(dt);
+    }
+
+    /// A vehicle's footprint as an obstacle others can shove; aircraft stay put.
+    fn body_of(&self, i: usize) -> Obb {
+        let v = &self.vehicles[i];
+        let mut o = footprint(&self.specs[i], v.pos, v.rot);
+        o.id = i as u16;
+        o.inv_mass = if self.specs[i].class == Class::Air { 0.0 } else { 1.0 / v.mass };
+        o
+    }
+
+    /// What the moving vehicle shoved: props fall, bend or shake, parked vehicles slide and
+    /// may shove others in turn until everything has come to rest.
+    fn knock_on(&mut self, dt: f32) {
+        let a = self.active;
+        let mut pushes: Vec<Push> = std::mem::take(&mut self.vehicles[a].pushes);
+        self.apply_pushes(&mut pushes);
+        let driving = !self.on_foot && matches!(self.mode, MODE_LESSON | MODE_FREE | MODE_RESULT);
+        for i in 0..self.vehicles.len() {
+            if self.veh_awake[i] < 0.0 || (i == a && driving) || self.specs[i].class == Class::Air {
+                continue;
+            }
+            let extra: Vec<Obb> = (0..self.vehicles.len()).filter(|&k| k != i).map(|k| self.body_of(k)).collect();
+            let spec = &self.specs[i];
+            let v = &mut self.vehicles[i];
+            v.ctl.throttle = 0.0;
+            v.ctl.brake = 1.0;
+            v.step(spec, &self.course, &extra, dt);
+            v.hits.clear();
+            let still = v.vel.len() < 0.05 && v.ang.len() < 0.05;
+            self.veh_awake[i] = if still { self.veh_awake[i] + dt } else { 0.0 };
+            if self.veh_awake[i] > 1.0 {
+                self.veh_awake[i] = -1.0;
+            }
+            let mut p = std::mem::take(&mut self.vehicles[i].pushes);
+            self.apply_pushes(&mut p);
+        }
+        for p in &mut self.course.props {
+            p.step(dt);
+        }
+    }
+
+    fn apply_pushes(&mut self, pushes: &mut Vec<Push>) {
+        for p in pushes.drain(..) {
+            match p.target {
+                Target::Prop(k) => {
+                    if let Some(pr) = self.course.props.get_mut(k as usize) {
+                        pr.push(p.j, p.shift, p.at);
+                    }
+                }
+                Target::Vehicle(k) => {
+                    let k = k as usize;
+                    if k >= self.vehicles.len() || self.specs[k].class == Class::Air {
+                        continue;
+                    }
+                    let v = &mut self.vehicles[k];
+                    v.pos += v3(p.shift.x, 0.0, p.shift.z);
+                    let r = v3(p.at.x - v.pos.x, 0.0, p.at.z - v.pos.z);
+                    v.apply_impulse(v3(p.j.x, 0.0, p.j.z), r);
+                    self.veh_awake[k] = 0.0;
+                }
+            }
+        }
+    }
+
+    fn simulate_active(&mut self, dt: f32) {
         let a = self.active;
         let lights = light_state(self.light_t);
         self.hit_pulse = (self.hit_pulse - dt * 4.0).max(0.0);
@@ -721,16 +847,12 @@ impl Game {
                 self.vehicles[i].rpm = cab.rotor * self.specs[i].max_rpm;
             }
         }
-        // Other vehicles are obstacles.
-        let mut extra: Vec<Obb> = Vec::new();
-        for (i, v) in self.vehicles.iter().enumerate() {
-            if i != a {
-                extra.push(footprint(&self.specs[i], v.pos, v.rot));
-            }
-        }
+        // Other vehicles are obstacles that can be shoved.
+        let extra: Vec<Obb> = (0..self.vehicles.len()).filter(|&i| i != a).map(|i| self.body_of(i)).collect();
         match self.mode {
             MODE_LESSON | MODE_FREE => {
                 if self.on_foot {
+                    let mut extra = extra;
                     extra.push(footprint(&self.specs[a], self.vehicles[a].pos, self.vehicles[a].rot));
                     self.walk(dt, &extra);
                     return;
@@ -939,11 +1061,12 @@ impl Game {
         // Collisions (two passes to settle corners).
         let r = 0.3;
         for _ in 0..2 {
-            for c in &self.course.circles {
-                let d = w.p - c.p;
+            let shapes = self.course.circles.iter().map(|c| (c.p, c.r)).chain(self.course.props.iter().filter_map(|c| c.shape()));
+            for (cp, cr) in shapes {
+                let d = w.p - cp;
                 let l = d.len();
-                if l < c.r + r && l > 1e-4 {
-                    w.p = c.p + d * ((c.r + r) / l);
+                if l < cr + r && l > 1e-4 {
+                    w.p = cp + d * ((cr + r) / l);
                 }
             }
             for o in self.course.obbs.iter().chain(obstacles.iter()) {
@@ -1218,26 +1341,34 @@ impl Game {
         let lb = [lamp(l[1], 1), lamp(l[1], 0), 0.0, 0.0];
         let i = self.push_inst(&M4::IDENT, white, la, lb);
         self.draw(MESH_WORLD, i, 1, ALL);
-        // --- Trees, one instance each, by kind. Tint alpha 4 marks a tree for the renderer, which
-        // swaps in the detailed model and its level of detail per tree; lamp_a.y is a wind phase.
-        let props = MESH_VEH + self.specs.len() as u32 * VEH_SLOTS;
-        for kind in 0..TREE_KINDS.len() as u8 {
+        // --- Props, one instance each, grouped by mesh. Tint alpha 4 marks a tree for the
+        // renderer, which swaps in the detailed model and its level of detail per tree;
+        // lamp_a.y is its wind phase. Signals carry the lamp states like the world does.
+        let mut k = 0;
+        while k < self.prop_order.len() {
+            let mesh = self.prop_mesh[self.prop_order[k]];
             let first = (self.inst.len() / INST_F32) as u32;
             let mut n = 0;
-            for k in 0..self.course.trees.len() {
-                let t = self.course.trees[k];
-                if t.kind != kind {
-                    continue;
+            while k < self.prop_order.len() && self.prop_mesh[self.prop_order[k]] == mesh {
+                let p = self.course.props[self.prop_order[k]];
+                match p.look {
+                    Look::Tree(_) => {
+                        let m = p.matrix(TREE_Y);
+                        self.push_inst(&m, [1.0, 1.0, 1.0, 4.0], [0.0, p.yaw0, 0.0, 0.0], zero);
+                    }
+                    Look::Pole | Look::Cone => {
+                        let m = p.matrix(GRASS_Y);
+                        self.push_inst(&m, white, zero, zero);
+                    }
+                    _ => {
+                        let m = p.matrix(0.0);
+                        self.push_inst(&m, white, la, lb);
+                    }
                 }
-                let h = (t.p.x * 12.9898 + t.p.z * 78.233).sin() * 43758.547;
-                let r = h - h.floor();
-                let m = M4::from_rts(Quat::from_yaw(r * TAU), t.p.v3(TREE_Y), v3(t.scale, t.scale, t.scale));
-                self.push_inst(&m, [1.0, 1.0, 1.0, 4.0], [0.0, r * TAU, 0.0, 0.0], zero);
                 n += 1;
+                k += 1;
             }
-            if n > 0 {
-                self.draw(props + PROP_TREE + kind as u32, first, n, ALL);
-            }
+            self.draw(mesh, first, n, ALL);
         }
 
         // --- Vehicles.
@@ -1716,11 +1847,65 @@ mod tests {
         }
     }
 
+    /// Drive the active vehicle at `target` from `back` metres away; returns after `secs`.
+    fn ram(g: &mut Game, target: V2, from: V2, secs: f32) {
+        g.start_free();
+        let a = g.active;
+        let yaw = (target - from).yaw();
+        g.place_active(from, yaw);
+        let _ = a;
+        g.input.throttle = 0.7;
+        let mut t = 0.0;
+        while t < secs {
+            g.frame(1.0 / 60.0, 1.7);
+            t += 1.0 / 60.0;
+        }
+        g.input.throttle = 0.0;
+        assert!(g.inst.iter().all(|x| x.is_finite()));
+    }
+
+    #[test]
+    fn knocking_things_over() {
+        let mut g = Game::new();
+        g.select_vehicle(0);
+        // A course pole: comes off its base and lies down.
+        let k = g.course.props.iter().position(|p| p.look == Look::Pole && !g.course.on_tarmac(p.home + v2(6.0, 0.0))).unwrap();
+        let home = g.course.props[k].home;
+        ram(&mut g, home, home - v2(8.0, 0.0), 4.0);
+        let p = g.course.props[k];
+        assert!(p.loose && p.tilt.len() > 1.2, "pole {:?}", p);
+        // A sign post: bends and stays bent.
+        let k = g.course.props.iter().position(|p| matches!(p.look, Look::Sign(_)) && p.r < 0.06).unwrap();
+        let home = g.course.props[k].home;
+        ram(&mut g, home, home - v2(0.0, 9.0), 5.0);
+        let p = g.course.props[k];
+        assert!(p.tilt.len() > 0.2, "post {:?}", p);
+        // A parked car: shoved along.
+        let other = 1;
+        let before = g.vehicles[other].pos;
+        let at = g.vehicles[other].pos.xz();
+        ram(&mut g, at, at + v2(0.0, -10.0), 4.0);
+        let moved = (g.vehicles[other].pos - before).xz().len();
+        assert!(moved > 0.2, "parked car moved {}", moved);
+        // A cone: bowled over.
+        let k = g.course.props.iter().position(|p| p.look == Look::Cone).unwrap();
+        let home = g.course.props[k].home;
+        ram(&mut g, home, home + v2(0.0, 9.0), 2.5);
+        for _ in 0..120 {
+            g.frame(1.0 / 60.0, 1.7);
+        }
+        let p = g.course.props[k];
+        assert!(p.tilt.len() > 1.2, "cone {:?}", p);
+        // Everything goes back for the next drive.
+        g.start_free();
+        assert!(g.course.props.iter().all(|p| p.tilt.len() == 0.0 && p.p == p.home));
+    }
+
     #[test]
     fn frames_run_in_every_mode() {
         let mut g = Game::new();
         assert!(g.meta.starts_with('{') && g.meta.ends_with('}'));
-        assert_eq!(g.mesh_table.len() as u32 / 4, MESH_VEH + g.specs.len() as u32 * VEH_SLOTS + PROP_TREE + TREE_KINDS.len() as u32);
+        assert!(g.mesh_table.len() as u32 / 4 > MESH_VEH + g.specs.len() as u32 * VEH_SLOTS + PROP_POLE + 3);
         for _ in 0..30 {
             g.frame(1.0 / 60.0, 1.7);
         }

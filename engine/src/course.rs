@@ -2,6 +2,7 @@
 //! query used by the physics. All sizes are metres. X = east, Z = south.
 
 use crate::math::*;
+use crate::props::{Look, Prop};
 
 pub const CURB_H: f32 = 0.12;
 pub const CURB_W: f32 = 0.24;
@@ -148,7 +149,13 @@ pub struct Obb {
     pub hu: f32,
     pub hw: f32,
     pub kind: Obstacle,
+    /// Inverse mass when it can be shoved (another vehicle), else 0.
+    pub inv_mass: f32,
+    /// Vehicle index for a vehicle's footprint, else `NO_ID`.
+    pub id: u16,
 }
+
+pub const NO_ID: u16 = u16::MAX;
 
 impl Obb {
     pub fn corners(&self) -> [V2; 4] {
@@ -552,6 +559,8 @@ pub struct Course {
     pub fillets: Vec<Fillet>,
     pub circles: Vec<Circle>,
     pub obbs: Vec<Obb>,
+    /// Obstacles that give way when hit; `circles` keeps only the fixed ones.
+    pub props: Vec<Prop>,
     pub trees: Vec<Tree>,
     pub poles: Vec<V2>,
     pub cones: Vec<V2>,
@@ -591,6 +600,7 @@ impl Course {
             fillets: Vec::new(),
             circles: Vec::new(),
             obbs: Vec::new(),
+            props: Vec::new(),
             trees: Vec::new(),
             poles: Vec::new(),
             cones: Vec::new(),
@@ -795,8 +805,8 @@ impl Course {
             }
         }
         self.poles = uniq;
-        for p in &self.poles {
-            self.circles.push(Circle { p: *p, r: 0.045, kind: Obstacle::Pole });
+        for p in self.poles.clone() {
+            self.add_prop(Look::Pole, Obstacle::Pole, p, 0.045, 0.0, 1.0);
         }
 
         // --- Poles at the bay corners.
@@ -806,7 +816,7 @@ impl Course {
                 let p = v2(bx + sx * (hx + k), bz + sz * (hz + k));
                 if !self.on_tarmac(p) {
                     self.poles.push(p);
-                    self.circles.push(Circle { p, r: 0.045, kind: Obstacle::Pole });
+                    self.add_prop(Look::Pole, Obstacle::Pole, p, 0.045, 0.0, 1.0);
                 }
             }
         }
@@ -822,8 +832,8 @@ impl Course {
         self.signals.push(Signal { pole: v2(far, -far), head: v2(far, -LANE_MAIN), yaw: 90.0 * DEG, group: 1 });
         // Approach heading west: far (west) side, facing east.
         self.signals.push(Signal { pole: v2(-far, far), head: v2(-far, LANE_MAIN), yaw: -90.0 * DEG, group: 1 });
-        for s in self.signals.clone() {
-            self.circles.push(Circle { p: s.pole, r: 0.11, kind: Obstacle::Post });
+        for (k, s) in self.signals.clone().iter().enumerate() {
+            self.add_prop(Look::Signal(k as u16), Obstacle::Post, s.pole, 0.11, 0.0, 1.0);
         }
         // Stop lines and crosswalks on the four approaches (lane on the left of travel).
         for k in 0..4 {
@@ -860,7 +870,7 @@ impl Course {
             let sp = p + f.left() * (half + 1.3) + f * 0.6;
             if !self.on_tarmac(sp) {
                 self.signs.push(Sign { p: sp, yaw: yaw + PI, cell: 0, style: 0 });
-                self.circles.push(Circle { p: sp, r: 0.05, kind: Obstacle::Post });
+                self.add_prop(Look::Sign(self.signs.len() as u16 - 1), Obstacle::Post, sp, 0.05, 0.0, 1.0);
             }
             // "Stop" road paint just before the line.
             self.signs.push(Sign { p: p - f * 3.2, yaw, cell: 1, style: 2 });
@@ -878,13 +888,13 @@ impl Course {
             // Warning sign further back.
             let sp = centre - f * 16.0 + f.left() * (HW_SUB + 1.2);
             self.signs.push(Sign { p: sp, yaw: yaw + PI, cell: 4, style: 0 });
-            self.circles.push(Circle { p: sp, r: 0.05, kind: Obstacle::Post });
+            self.add_prop(Look::Sign(self.signs.len() as u16 - 1), Obstacle::Post, sp, 0.05, 0.0, 1.0);
         }
 
         // --- Course name boards.
         let board = |s: &mut Course, x: f32, z: f32, yaw: f32, cell: u8| {
             s.signs.push(Sign { p: v2(x, z), yaw, cell, style: 1 });
-            s.circles.push(Circle { p: v2(x, z), r: 0.08, kind: Obstacle::Post });
+            s.add_prop(Look::Sign(s.signs.len() as u16 - 1), Obstacle::Post, v2(x, z), 0.08, 0.0, 1.0);
         };
         // Facing drivers travelling east on R2 (boards face west).
         board(self, S_X - HW_S - 2.6, R2_Z - HW_SUB - 2.0, 90.0 * DEG, 8);
@@ -902,21 +912,25 @@ impl Course {
         self.signs.push(Sign { p: v2(-70.0, -LOOP_Z - HW_MAIN - 1.2), yaw: 90.0 * DEG, cell: 2, style: 0 });
         self.signs.push(Sign { p: v2(-LOOP_X - HW_MAIN - 1.2, 30.0), yaw: 180.0 * DEG, cell: 3, style: 0 });
         self.signs.push(Sign { p: v2(LOOP_X + HW_MAIN + 1.2, -30.0), yaw: 0.0, cell: 3, style: 0 });
+        for k in self.signs.len() - 4..self.signs.len() {
+            let p = self.signs[k].p;
+            self.add_prop(Look::Sign(k as u16), Obstacle::Post, p, 0.05, 0.0, 1.0);
+        }
 
         // --- School building and outbuildings.
         self.buildings.push((v2(0.0, 94.5), v2(27.0, 7.5), 8.4, 0));
         self.buildings.push((v2(-72.0, 93.0), v2(13.0, 6.5), 5.2, 1));
         self.buildings.push((v2(78.0, 93.0), v2(18.0, 7.0), 6.4, 2));
         for (c, h, _, _) in self.buildings.clone() {
-            self.obbs.push(Obb { c, ax: v2(1.0, 0.0), hu: h.x, hw: h.z, kind: Obstacle::Building });
+            self.obbs.push(Obb { c, ax: v2(1.0, 0.0), hu: h.x, hw: h.z, kind: Obstacle::Building, inv_mass: 0.0, id: NO_ID });
         }
         // Perimeter fence.
         let (x0, x1, z0, z1) = (LOT_X0, LOT_X1, LOT_Z0, LOT_Z1);
         let t = 0.12;
-        self.obbs.push(Obb { c: v2(0.0, z0), ax: v2(1.0, 0.0), hu: (x1 - x0) * 0.5, hw: t, kind: Obstacle::Fence });
-        self.obbs.push(Obb { c: v2(0.0, z1), ax: v2(1.0, 0.0), hu: (x1 - x0) * 0.5, hw: t, kind: Obstacle::Fence });
-        self.obbs.push(Obb { c: v2(x0, (z0 + z1) * 0.5), ax: v2(1.0, 0.0), hu: t, hw: (z1 - z0) * 0.5, kind: Obstacle::Fence });
-        self.obbs.push(Obb { c: v2(x1, (z0 + z1) * 0.5), ax: v2(1.0, 0.0), hu: t, hw: (z1 - z0) * 0.5, kind: Obstacle::Fence });
+        self.obbs.push(Obb { c: v2(0.0, z0), ax: v2(1.0, 0.0), hu: (x1 - x0) * 0.5, hw: t, kind: Obstacle::Fence, inv_mass: 0.0, id: NO_ID });
+        self.obbs.push(Obb { c: v2(0.0, z1), ax: v2(1.0, 0.0), hu: (x1 - x0) * 0.5, hw: t, kind: Obstacle::Fence, inv_mass: 0.0, id: NO_ID });
+        self.obbs.push(Obb { c: v2(x0, (z0 + z1) * 0.5), ax: v2(1.0, 0.0), hu: t, hw: (z1 - z0) * 0.5, kind: Obstacle::Fence, inv_mass: 0.0, id: NO_ID });
+        self.obbs.push(Obb { c: v2(x1, (z0 + z1) * 0.5), ax: v2(1.0, 0.0), hu: t, hw: (z1 - z0) * 0.5, kind: Obstacle::Fence, inv_mass: 0.0, id: NO_ID });
 
         // --- Street lamps along the south straight and apron.
         for x in [-92.0f32, -62.0, 62.0, 92.0] {
@@ -932,8 +946,8 @@ impl Course {
         for x in [-90.0f32, -30.0, 30.0, 90.0] {
             self.lamps.push((v2(x, -LOOP_Z - HW_MAIN - 1.6), 180.0 * DEG));
         }
-        for (p, _) in self.lamps.clone() {
-            self.circles.push(Circle { p, r: 0.09, kind: Obstacle::Post });
+        for (p, yaw) in self.lamps.clone() {
+            self.add_prop(Look::Lamp, Obstacle::Post, p, 0.09, yaw, 1.0);
         }
 
         // --- Trees: scattered on the grass, kept clear of tarmac.
@@ -959,14 +973,16 @@ impl Course {
             if self.trees.iter().any(|t| t.p.dist(p) < 4.5) {
                 continue;
             }
-            if self.circles.iter().any(|c| c.p.dist(p) < 2.5) {
+            if self.circles.iter().any(|c| c.p.dist(p) < 2.5) || self.props.iter().any(|c| c.home.dist(p) < 2.5) {
                 continue;
             }
             let kind = (rng.next_u32() % 3) as u8;
             self.trees.push(Tree { p, scale: rng.range(0.8, 1.35), kind });
         }
-        for t in self.trees.clone() {
-            self.circles.push(Circle { p: t.p, r: 0.22 * t.scale, kind: Obstacle::Tree });
+        for (k, t) in self.trees.clone().iter().enumerate() {
+            let h = (t.p.x * 12.9898 + t.p.z * 78.233).sin() * 43758.547;
+            let yaw = (h - h.floor()) * TAU;
+            self.add_prop(Look::Tree(k as u16), Obstacle::Tree, t.p, 0.22 * t.scale, yaw, t.scale);
         }
 
         // --- Cones marking the stop areas used by lessons.
@@ -974,7 +990,18 @@ impl Course {
             self.cones.push(v2(R3_X + HW_SUB + 0.45, z));
         }
         for p in self.cones.clone() {
-            self.circles.push(Circle { p, r: 0.16, kind: Obstacle::Cone });
+            self.add_prop(Look::Cone, Obstacle::Cone, p, 0.16, 0.0, 1.0);
+        }
+    }
+
+    fn add_prop(&mut self, look: Look, kind: Obstacle, p: V2, r: f32, yaw: f32, scale: f32) {
+        self.props.push(Prop::new(look, kind, p, r, yaw, scale));
+    }
+
+    /// Everything that was knocked about goes back where it stood.
+    pub fn reset_props(&mut self) {
+        for p in &mut self.props {
+            p.reset();
         }
     }
 

@@ -3,9 +3,10 @@
 use crate::course::*;
 use crate::math::*;
 use crate::mesh::*;
+use crate::props::Look;
 
 /// Visual offset of the grass plane below the road surface.
-const GRASS_Y: f32 = -0.035;
+pub const GRASS_Y: f32 = -0.035;
 /// Height the trees stand on (the grass).
 pub const TREE_Y: f32 = GRASS_Y;
 const LINE_Y: f32 = 0.018;
@@ -563,6 +564,39 @@ fn mountains(m: &mut Mesh) {
     }
 }
 
+/// A prop's mesh standing on its base point at the origin. Signs and signals keep their own
+/// heading in the mesh; lamps, poles, cones and trees are turned by their placement.
+pub fn prop_mesh(c: &Course, look: Look) -> Mesh {
+    let mut m = Mesh::new();
+    let o = v2(0.0, 0.0);
+    let mt = mat(0.6, 0.0, 0.0, kind::PLAIN);
+    match look {
+        Look::Pole => {
+            for k in 0..5 {
+                let col = if k % 2 == 0 { rgb(232, 60, 48) } else { rgb(240, 240, 236) };
+                m.frustum(&M4::translate(v3(0.0, k as f32 * 0.29, 0.0)), 0.04, 0.04, 0.29, 6, col, mt, k == 4);
+            }
+        }
+        Look::Cone => {
+            m.box_mm(v3(-0.19, 0.0, -0.19), v3(0.19, 0.03, 0.19), rgb(40, 40, 44), mt);
+            m.frustum(&M4::translate(v3(0.0, 0.03, 0.0)), 0.15, 0.1, 0.28, 10, rgb(236, 84, 36), mt, false);
+            m.frustum(&M4::translate(v3(0.0, 0.31, 0.0)), 0.1, 0.07, 0.14, 10, rgb(244, 244, 240), mt, false);
+            m.frustum(&M4::translate(v3(0.0, 0.45, 0.0)), 0.07, 0.025, 0.25, 10, rgb(236, 84, 36), mt, true);
+        }
+        Look::Lamp => street_lamp(&mut m, o, 0.0),
+        Look::Sign(k) => {
+            let s = c.signs[k as usize];
+            sign_post(&mut m, &Sign { p: o, ..s });
+        }
+        Look::Signal(k) => {
+            let s = c.signals[k as usize];
+            signal(&mut m, &Signal { pole: o, head: s.head - s.pole, ..s });
+        }
+        Look::Tree(k) => return tree_mesh(c.trees[k as usize].kind),
+    }
+    m
+}
+
 pub fn build_world(c: &Course) -> Mesh {
     let mut m = Mesh::new();
     let mt_road = mat(0.92, 0.0, 0.0, kind::ASPHALT);
@@ -731,29 +765,12 @@ pub fn build_world(c: &Course) -> Mesh {
     m.ground_quad(v2(22.0, 80.5), v2(1.0, 0.0), 0.06, 16.0, LINE_Y, WHITE, mt_line);
     m.ground_quad(v2(22.0, 76.7), v2(1.0, 0.0), 0.06, 16.0, LINE_Y, WHITE, mt_line);
 
-    // Poles.
-    for p in &c.poles {
-        let mt = mat(0.6, 0.0, 0.0, kind::PLAIN);
-        for k in 0..5 {
-            let col = if k % 2 == 0 { rgb(232, 60, 48) } else { rgb(240, 240, 236) };
-            m.frustum(&M4::translate(p.v3(GRASS_Y + k as f32 * 0.29)), 0.04, 0.04, 0.29, 6, col, mt, k == 4);
-        }
-    }
-    for p in &c.cones {
-        let mt = mat(0.6, 0.0, 0.0, kind::PLAIN);
-        m.box_mm(v3(p.x - 0.19, GRASS_Y, p.z - 0.19), v3(p.x + 0.19, 0.03, p.z + 0.19), rgb(40, 40, 44), mt);
-        m.frustum(&M4::translate(p.v3(0.03)), 0.15, 0.1, 0.28, 10, rgb(236, 84, 36), mt, false);
-        m.frustum(&M4::translate(p.v3(0.31)), 0.1, 0.07, 0.14, 10, rgb(244, 244, 240), mt, false);
-        m.frustum(&M4::translate(p.v3(0.45)), 0.07, 0.025, 0.25, 10, rgb(236, 84, 36), mt, true);
-    }
+    // Poles, cones, posts, lamps and signals are props, drawn on their own (see `prop_mesh`);
+    // only the signs painted on the road stay here.
     for s in &c.signs {
-        sign_post(&mut m, s);
-    }
-    for s in &c.signals {
-        signal(&mut m, s);
-    }
-    for (p, yaw) in &c.lamps {
-        street_lamp(&mut m, *p, *yaw);
+        if s.style == 2 {
+            sign_post(&mut m, s);
+        }
     }
     for (bc, half, h, style) in &c.buildings {
         building(&mut m, *bc, *half, *h, *style);

@@ -1761,6 +1761,7 @@ pub fn run_demo(id: usize, spec_idx: usize, max_time: f32, light_offset: f32) ->
             cabin.command(&mut veh, out.cmd, out.arg, out.brake);
         }
         veh.step(spec, &c, &[], dt);
+        veh.pushes.clear();
         cabin.update(&veh, spec, dt);
         if k % 6 == 0 {
             trace.push((veh.origin(spec), veh.yaw(), run.lat, out.steer, veh.speed));
