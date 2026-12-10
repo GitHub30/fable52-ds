@@ -6,6 +6,7 @@ import { paintAtlas, uploadWithMips } from './atlas.js';
 import { HUD } from './engine.js';
 import { MODEL_SHADOW_WGSL, MODEL_WGSL } from './model_shaders.js';
 import { MODEL_VERTEX_LAYOUT, Models } from './models.js';
+import { Grass, LAYERS as GRASS_LAYERS } from './grass.js';
 
 const SHADOW_SIZE = 2048;
 const MIRROR_W = 1024;
@@ -204,11 +205,17 @@ export class Renderer {
       color: { srcFactor: 'src-alpha', dstFactor: 'one-minus-src-alpha' },
       alpha: { srcFactor: 'one', dstFactor: 'one-minus-src-alpha' },
     };
+    const grassR = (GRASS_LAYERS[this.quality] ?? GRASS_LAYERS[1])[2];
     const scenePipe = (format, samples, cull, blend, depthWrite) =>
       device.createRenderPipelineAsync({
         layout: layoutScene,
         vertex: { module: scene, entryPoint: 'vs', buffers: [VERTEX_LAYOUT] },
-        fragment: { module: scene, entryPoint: 'fs', targets: [{ format, blend: blend ? alpha : undefined }] },
+        fragment: {
+          module: scene,
+          entryPoint: 'fs',
+          targets: [{ format, blend: blend ? alpha : undefined }],
+          constants: format === this.viewFormat ? { GRASS_R: grassR } : {},
+        },
         primitive: { topology: 'triangle-list', cullMode: cull, frontFace: 'ccw' },
         depthStencil: { format: 'depth32float', depthWriteEnabled: depthWrite, depthCompare: 'greater' },
         multisample: { count: samples },
@@ -313,6 +320,9 @@ export class Renderer {
     this.treeLod = new Map();
     this.scratch = new Float32Array(0);
     this.models = new Models(device, engine.meta, this.modelsUrl, this.quality, l2);
+    // Grass comes in once its map and pipelines are ready; the flat lawn is there until then.
+    this.grass = new Grass(device, { format: this.viewFormat, samples: this.samples, quality: this.quality, l0: l0Scene, l1 });
+    this.grass.init(this.vbuf, this.ibuf, [this.meshes[0], this.meshes[1], this.meshes[2]], VERTEX_LAYOUT).catch((e) => console.warn('grass:', e?.message));
     this.frames = 0;
     this.resize();
   }
@@ -641,6 +651,11 @@ export class Renderer {
       pass.setPipeline(this.pipes.main.sky);
       pass.draw(3);
       this.drawList(pass, draws, PASS_MAIN, this.pipes.main, false, 0);
+      if (this.grass.ready) {
+        this.grass.draw(pass);
+        pass.setVertexBuffer(0, this.vbuf);
+        pass.setIndexBuffer(this.ibuf, 'uint32');
+      }
       this.drawList(pass, draws, PASS_MAIN, this.pipes.main, true, 0);
       pass.end();
     }
@@ -651,6 +666,7 @@ export class Renderer {
     this.closing = true;
     this.lost = true;
     this.models?.destroy();
+    this.grass?.destroy();
     for (const t of [this.shadowTex, this.mirrorTex, this.mirrorDepth, this.dummyTex, this.atlasTex, this.depthTex, this.msaaTex]) t?.destroy();
     for (const b of [this.vbuf, this.ibuf, this.ubuf, this.instBuf]) b?.destroy();
     this.device.destroy();

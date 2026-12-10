@@ -197,6 +197,9 @@ struct VOut {
   return o;
 }
 
+// Radius of the blades of grass around the camera (0: none).
+override GRASS_R: f32 = 0.0;
+
 const K_PAINT = 1u; const K_ASPHALT = 2u; const K_GRASS = 3u; const K_ATLAS = 4u;
 const K_MIRROR = 5u; const K_GLASS = 6u; const K_FOLIAGE = 7u; const K_LAMP0 = 8u;
 const K_CONCRETE = 16u; const K_GUIDE = 17u; const K_PAINTLINE = 18u; const K_TYRE = 19u;
@@ -256,6 +259,8 @@ const K_WINDOWS = 20u; const K_NIGHTLAMP = 21u;
     let stripe = sin(i.wpos.x * 0.55 + sin(i.wpos.z * 0.05) * 2.0) * 0.5 + 0.5;
     albedo *= 0.72 + p * 0.55 + g * 0.3 * detail;
     albedo = mix(albedo, albedo * vec3f(1.12, 1.06, 0.8), stripe * 0.22);
+    // Under the blades of grass near the camera the soil lies in their shade.
+    if (GRASS_R > 0.0) { albedo *= 1.0 - 0.4 * clamp((GRASS_R - dist) / (GRASS_R * 0.4 + 0.01), 0.0, 1.0); }
   } else if (kind == K_ATLAS) {
     let t = textureSampleGrad(atlas_tex, lin_smp, uv, duvx, duvy);
     if (t.a < 0.5) { discard; }
