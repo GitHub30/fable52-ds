@@ -1,0 +1,102 @@
+{
+ "key": "tree_broad",
+ "bounds": {
+  "min": [
+   -3.99,
+   -0.203,
+   -3.99
+  ],
+  "max": [
+   3.99,
+   7.776,
+   3.99
+  ]
+ },
+ "size": {
+  "len": 7.979,
+  "width": 7.979,
+  "height": 7.776,
+  "front": -3.99,
+  "rear": 3.99
+ },
+ "lamps": [],
+ "mirrors": [],
+ "materials": {
+  "body/M_Leaves": 58112,
+  "body/M_Bark": 24996,
+  "body/M_Impostor": 8
+ },
+ "tris": [
+  77236,
+  5872,
+  8
+ ],
+ "verts": 83698,
+ "groups": [
+  {
+   "part": "body",
+   "set": 0,
+   "blend": false,
+   "two": true,
+   "verts": 60498,
+   "tris": [
+    53776,
+    0,
+    0
+   ]
+  },
+  {
+   "part": "body",
+   "set": 0,
+   "blend": false,
+   "two": true,
+   "verts": 4878,
+   "tris": [
+    0,
+    4336,
+    0
+   ]
+  },
+  {
+   "part": "body",
+   "set": 1,
+   "blend": false,
+   "two": false,
+   "verts": 1026,
+   "tris": [
+    0,
+    1536,
+    0
+   ]
+  },
+  {
+   "part": "body",
+   "set": 1,
+   "blend": false,
+   "two": false,
+   "verts": 17280,
+   "tris": [
+    23460,
+    0,
+    0
+   ]
+  },
+  {
+   "part": "body",
+   "set": 2,
+   "blend": false,
+   "two": true,
+   "verts": 16,
+   "tris": [
+    0,
+    0,
+    8
+   ]
+  }
+ ],
+ "bytes": {
+  "hi": 682562,
+  "lo": 333,
+  "total": 8852145
+ }
+}

@@ -1,0 +1,102 @@
+{
+ "key": "tree_conifer",
+ "bounds": {
+  "min": [
+   -2.884,
+   -0.2,
+   -3.092
+  ],
+  "max": [
+   2.884,
+   9.132,
+   3.092
+  ]
+ },
+ "size": {
+  "len": 6.185,
+  "width": 5.768,
+  "height": 9.132,
+  "front": -3.092,
+  "rear": 3.092
+ },
+ "lamps": [],
+ "mirrors": [],
+ "materials": {
+  "body/M_Leaves": 51022,
+  "body/M_Bark": 25208,
+  "body/M_Impostor": 8
+ },
+ "tris": [
+  69679,
+  6551,
+  8
+ ],
+ "verts": 96258,
+ "groups": [
+  {
+   "part": "body",
+   "set": 0,
+   "blend": false,
+   "two": true,
+   "verts": 70134,
+   "tris": [
+    46756,
+    0,
+    0
+   ]
+  },
+  {
+   "part": "body",
+   "set": 0,
+   "blend": false,
+   "two": true,
+   "verts": 7158,
+   "tris": [
+    0,
+    4266,
+    0
+   ]
+  },
+  {
+   "part": "body",
+   "set": 1,
+   "blend": false,
+   "two": false,
+   "verts": 1806,
+   "tris": [
+    0,
+    2285,
+    0
+   ]
+  },
+  {
+   "part": "body",
+   "set": 1,
+   "blend": false,
+   "two": false,
+   "verts": 17144,
+   "tris": [
+    22923,
+    0,
+    0
+   ]
+  },
+  {
+   "part": "body",
+   "set": 2,
+   "blend": false,
+   "two": true,
+   "verts": 16,
+   "tris": [
+    0,
+    0,
+    8
+   ]
+  }
+ ],
+ "bytes": {
+  "hi": 852542,
+  "lo": 382,
+  "total": 6796155
+ }
+}

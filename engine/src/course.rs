@@ -990,7 +990,7 @@ impl Course {
         for (k, t) in self.trees.clone().iter().enumerate() {
             let h = (t.p.x * 12.9898 + t.p.z * 78.233).sin() * 43758.547;
             let yaw = (h - h.floor()) * TAU;
-            self.add_prop(Look::Tree(k as u16), Obstacle::Tree, t.p, 0.22 * t.scale, yaw, t.scale);
+            self.add_prop(Look::Tree(k as u16), Obstacle::Tree, t.p, crate::course::tree_radius(t.kind) * t.scale, yaw, t.scale);
         }
 
         // --- Cones marking the stop areas used by lessons.
@@ -1149,4 +1149,9 @@ mod tests {
         // Stays inside the corner.
         assert!(p.iter().all(|q| q.x <= 1e-3 && q.z >= -20.0 - 1e-3));
     }
+}
+
+/// Trunk radius at bumper height of each kind of tree, matching the models: zelkova, cedar, cherry.
+pub fn tree_radius(kind: u8) -> f32 {
+    [0.17, 0.16, 0.19][kind.min(2) as usize]
 }

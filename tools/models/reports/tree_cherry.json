@@ -1,0 +1,102 @@
+{
+ "key": "tree_cherry",
+ "bounds": {
+  "min": [
+   -3.918,
+   -0.827,
+   -3.852
+  ],
+  "max": [
+   3.94,
+   6.895,
+   4.017
+  ]
+ },
+ "size": {
+  "len": 7.869,
+  "width": 7.858,
+  "height": 6.895,
+  "front": -3.852,
+  "rear": 4.017
+ },
+ "lamps": [],
+ "mirrors": [],
+ "materials": {
+  "body/M_Blossom": 38368,
+  "body/M_Bark": 21026,
+  "body/M_Impostor": 16
+ },
+ "tris": [
+  54838,
+  4556,
+  16
+ ],
+ "verts": 72807,
+ "groups": [
+  {
+   "part": "body",
+   "set": 0,
+   "blend": false,
+   "two": true,
+   "verts": 53982,
+   "tris": [
+    35988,
+    0,
+    0
+   ]
+  },
+  {
+   "part": "body",
+   "set": 0,
+   "blend": false,
+   "two": true,
+   "verts": 3570,
+   "tris": [
+    0,
+    2380,
+    0
+   ]
+  },
+  {
+   "part": "body",
+   "set": 1,
+   "blend": false,
+   "two": false,
+   "verts": 1635,
+   "tris": [
+    0,
+    2176,
+    0
+   ]
+  },
+  {
+   "part": "body",
+   "set": 1,
+   "blend": false,
+   "two": false,
+   "verts": 13588,
+   "tris": [
+    18850,
+    0,
+    0
+   ]
+  },
+  {
+   "part": "body",
+   "set": 2,
+   "blend": false,
+   "two": true,
+   "verts": 32,
+   "tris": [
+    0,
+    0,
+    16
+   ]
+  }
+ ],
+ "bytes": {
+  "hi": 644669,
+  "lo": 452,
+  "total": 6665640
+ }
+}

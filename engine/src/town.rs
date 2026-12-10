@@ -310,7 +310,7 @@ pub fn features(c: &mut Course) {
         let k = c.trees.len();
         c.trees.push(Tree { p, scale, kind });
         let hh = (p.x * 12.9898 + p.z * 78.233).sin() * 43758.547;
-        c.add_prop(Look::Tree(k as u16), Obstacle::Tree, p, 0.22 * scale, (hh - hh.floor()) * TAU, scale);
+        c.add_prop(Look::Tree(k as u16), Obstacle::Tree, p, tree_radius(kind) * scale, (hh - hh.floor()) * TAU, scale);
     }
 }
 
