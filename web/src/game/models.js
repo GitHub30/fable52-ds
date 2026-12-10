@@ -17,11 +17,26 @@ export const MODEL_VERTEX_LAYOUT = {
 
 const PARTS = ['body', 'glass', 'wheel_f', 'wheel_r', 'wheel_i', 'steer'];
 // Longest texture side by quality: for a vehicle seen close up, and for all the others.
-const NEAR_SIDE = [512, 1024, 2048];
+export const NEAR_SIDE = [512, 1024, 2048];
 const FAR_SIDE = [256, 512, 512];
 // How many vehicles may hold their full geometry at once.
 const NEAR_MAX = [1, 3, 5];
 const NEAR_RANGE = 30;
+
+/** The texture of a list (largest first) to load for a longest side of `side`. */
+const pick = (list, side) => list.find((l) => Math.max(l[0], l[1]) <= side) || list[list.length - 1];
+
+/**
+ * The files a model is loaded from: its full or light geometry and its textures at `side`.
+ * The page uses this to fetch ahead what the game will ask for first.
+ */
+export function modelFiles(key, near, side) {
+  const e = MANIFEST[key];
+  if (!e) return [];
+  const out = [near ? e.hi : e.lo];
+  for (const s of e.sets) for (const slot of ['a', 'b', 'c']) if (s[slot] && s[slot].length) out.push(pick(s[slot], side)[2]);
+  return out;
+}
 
 async function unpack(res) {
   const buf = new Uint8Array(await res.arrayBuffer());
@@ -326,7 +341,7 @@ export class Models {
   }
 
   async texture(list, side, srgb) {
-    const [w, h, name] = list.find((l) => Math.max(l[0], l[1]) <= side) || list[list.length - 1];
+    const [w, h, name] = pick(list, side);
     const blob = await (await this.fetch(name)).blob();
     const bmp = await createImageBitmap(blob, { premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
     if (this.dead) {

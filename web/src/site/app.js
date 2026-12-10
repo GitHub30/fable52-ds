@@ -321,6 +321,61 @@ function openOwnTab() {
   window.open(location.href, '_blank', 'noopener');
 }
 
+// --- Getting ready before Start -------------------------------------------------------------
+// Pointing at a Start button, or a quiet moment on a good connection, begins fetching the game
+// so the click has less to wait for. Nothing runs until the click.
+
+const canPlay = !framed && 'gpu' in navigator;
+let warmed = false;
+let prefetcher = null;
+
+function warm() {
+  if (warmed || !canPlay) return;
+  warmed = true;
+  import('../game/main.js').catch(() => {});
+  (GAME_STRINGS[data.lang] || GAME_STRINGS.en)().catch(() => {});
+  for (const u of [__ENGINE_WASM__, __GAME_CSS__]) {
+    fetch(new URL(u, import.meta.url).href)
+      .then((r) => r.arrayBuffer())
+      .catch(() => {});
+  }
+}
+for (const b of startButtons) for (const ev of ['pointerenter', 'pointerdown', 'focus']) b.addEventListener(ev, warm, { once: true, passive: true });
+
+/** Data saving, or a connection too slow for megabytes nobody asked for yet. */
+function sparingNet() {
+  const c = navigator.connection;
+  return !!c && (c.saveData || /2g|3g/.test(c.effectiveType || ''));
+}
+
+/** Once the service worker can keep them and someone is reading, fetch the models the game shows first. */
+function prefetchWhenReady() {
+  if (!canPlay || sparingNet() || !('serviceWorker' in navigator)) return;
+  const sw = navigator.serviceWorker;
+  sw.ready
+    .then(() => (sw.controller ? null : new Promise((resolve) => sw.addEventListener('controllerchange', resolve, { once: true }))))
+    // Someone reading the page (not a crawler or an audit) scrolls, points or types.
+    .then(
+      () =>
+        new Promise((resolve) => {
+          const evs = ['pointermove', 'pointerdown', 'scroll', 'keydown', 'touchstart'];
+          const go = () => {
+            for (const e of evs) removeEventListener(e, go, true);
+            resolve();
+          };
+          for (const e of evs) addEventListener(e, go, { capture: true, passive: true });
+        }),
+    )
+    .then(() => new Promise((resolve) => setTimeout(resolve, 1500)))
+    .then(async () => {
+      if (starting || game) return;
+      warm();
+      prefetcher = await import('../game/prefetch.js');
+      if (!starting && !game) await prefetcher.prefetchModels(new URL('../m/', import.meta.url).href, store.settings());
+    })
+    .catch(() => {});
+}
+
 async function start(fullscreen) {
   if (starting || game) return;
   if (framed) {
@@ -333,6 +388,7 @@ async function start(fullscreen) {
     return;
   }
   starting = true;
+  prefetcher?.stopPrefetch();
   setBusy(true);
   if (window.google && gsiReady) window.google.accounts.id.cancel();
   // Must run inside the click: fullscreen and the landscape lock need a user gesture.
@@ -417,4 +473,5 @@ if (!framed && 'serviceWorker' in navigator && (location.protocol === 'https:' |
   const register = () => navigator.serviceWorker.register(new URL(__SW_URL__, import.meta.url).href).catch(() => {});
   if (document.readyState === 'complete') register();
   else addEventListener('load', register, { once: true });
+  prefetchWhenReady();
 }
