@@ -585,6 +585,15 @@ html.wd-playing body {
   border-radius: 999px;
   background: rgba(15, 21, 29, 0.82);
 }
+.wd-hints {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+}
+.wd-keys-hint[hidden] {
+  display: none;
+}
 .wd-game[data-touch='1'] .wd-keys-hint,
 .wd-game[data-touch='0'] .wd-touch-only {
   display: none;

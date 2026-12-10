@@ -152,6 +152,9 @@ export default {
   'event.rollback2': '坂道で大きく後退',
   'event.upset': '横転（検定中止）',
   'event.offroute': 'コースに戻りましょう',
+  'event.pedestrian': '横断歩行者等妨害（検定中止）',
+  'event.pedhit': '歩行者に衝突（検定中止）',
+  'hint.mouselook': 'クリックで視点操作（Esc で解除）',
 
   'notice.need_brake': 'ブレーキを踏んでから操作してください',
   'notice.need_p': 'シフトを P に入れてください',

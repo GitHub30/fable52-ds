@@ -487,6 +487,8 @@ class Game {
     this.driving = v;
     this.input.enabled = v;
     this.input.releaseAll();
+    // Menus and dialogs need the mouse pointer back.
+    if (!v) this.input.unlockPointer();
     if (v) this.keepAwake();
   }
 

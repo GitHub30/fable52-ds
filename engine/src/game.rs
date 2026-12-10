@@ -6,6 +6,7 @@ use crate::lesson::*;
 use crate::math::*;
 use crate::mesh::*;
 use crate::physics::{footprint, Gear, Push, Target, Vehicle};
+use crate::peds::{Car, Peds, State as PedState};
 use crate::props::Look;
 use crate::vehicle::{build_vehicle, specs, Air, Class, Spec};
 use crate::world_mesh::{build_world, prop_mesh, ATLAS, ATLAS_GRID, GRASS_Y, TREE_Y};
@@ -230,6 +231,11 @@ pub struct Game {
     /// Mesh id per prop, and the props in mesh order for drawing.
     prop_mesh: Vec<u32>,
     prop_order: Vec<usize>,
+    pub peds: Peds,
+    /// Mesh ids of the pedestrians' torso, arm and leg.
+    ped_mesh: u32,
+    /// Pedestrian state for the lesson this frame (see `Env::ped`).
+    ped_flags: u8,
     route_ver: u32,
     aspect: f32,
     // Outputs.
@@ -240,6 +246,30 @@ pub struct Game {
     pub route: Vec<f32>,
     pub log: Vec<i32>,
     pub meta: String,
+}
+
+/// Pedestrians: the shirt and sleeves take the instance tint.
+fn ped_meshes() -> [Mesh; 3] {
+    let cloth = mat(0.85, 0.0, 0.0, kind::PLAIN);
+    let shirt = mat(0.8, 0.0, 0.0, kind::PAINT);
+    let skin = rgb(226, 184, 152);
+    let white = rgb(255, 255, 255);
+    let trousers = rgb(52, 56, 70);
+    let mut torso = Mesh::new();
+    torso.box_mm(v3(-0.19, 0.86, -0.1), v3(0.19, 1.42, 0.1), white, shirt);
+    torso.box_mm(v3(-0.17, 0.8, -0.095), v3(0.17, 0.9, 0.095), trousers, cloth);
+    torso.frustum(&M4::translate(v3(0.0, 1.42, 0.0)), 0.05, 0.05, 0.07, 8, skin, cloth, false);
+    torso.ellipsoid(&M4::translate(v3(0.0, 1.6, 0.0)), v3(0.1, 0.122, 0.112), 10, 7, skin, cloth);
+    torso.ellipsoid(&M4::translate(v3(0.0, 1.645, 0.014)), v3(0.108, 0.092, 0.118), 10, 6, rgb(34, 28, 24), cloth);
+    // A shoulder bag.
+    torso.box_mm(v3(0.19, 0.9, -0.08), v3(0.25, 1.12, 0.1), rgb(120, 84, 52), cloth);
+    let mut arm = Mesh::new();
+    arm.box_mm(v3(-0.048, -0.28, -0.052), v3(0.048, 0.02, 0.052), white, shirt);
+    arm.box_mm(v3(-0.04, -0.57, -0.043), v3(0.04, -0.28, 0.043), skin, cloth);
+    let mut leg = Mesh::new();
+    leg.box_mm(v3(-0.072, -0.78, -0.08), v3(0.072, 0.0, 0.08), trousers, cloth);
+    leg.box_mm(v3(-0.076, -0.84, -0.16), v3(0.076, -0.77, 0.085), rgb(60, 50, 44), cloth);
+    [torso, arm, leg]
 }
 
 fn rot_x(a: f32) -> Quat {
@@ -341,6 +371,10 @@ impl Game {
             prop_mesh_ids.push(id);
         }
         let prop_mesh = prop_mesh_ids;
+        let ped_mesh = props + PROP_POLE + 3 + unique;
+        for m in ped_meshes() {
+            meshes.push(m);
+        }
         let mut prop_order: Vec<usize> = (0..prop_mesh.len()).collect();
         prop_order.sort_by_key(|&k| prop_mesh[k]);
         let n_veh = specs.len();
@@ -364,6 +398,7 @@ impl Game {
             cabins.push(Cabin::new());
             paint.push(s.paint);
         }
+        let peds = Peds::new(&course);
         let mut g = Game {
             course,
             specs,
@@ -401,6 +436,9 @@ impl Game {
             veh_awake: vec![-1.0; n_veh],
             prop_mesh,
             prop_order,
+            peds,
+            ped_mesh,
+            ped_flags: 0,
             route_ver: 0,
             aspect: 16.0 / 9.0,
             globals: vec![0.0; GLOBALS_F32 * CAM_SLOTS],
@@ -432,6 +470,7 @@ impl Game {
 
     fn park_all(&mut self) {
         self.course.reset_props();
+        self.peds.reset();
         for t in &mut self.veh_awake {
             *t = -1.0;
         }
@@ -766,8 +805,39 @@ impl Game {
     }
 
     fn simulate(&mut self, dt: f32) {
+        self.step_peds(dt);
         self.simulate_active(dt);
         self.knock_on(dt);
+    }
+
+    /// Pedestrians walk and react to the vehicles; what the vehicle in use does to them is
+    /// kept for the lesson.
+    fn step_peds(&mut self, dt: f32) {
+        let mut cars = Vec::with_capacity(self.vehicles.len());
+        let mut index = Vec::with_capacity(self.vehicles.len());
+        for i in 0..self.vehicles.len() {
+            if self.specs[i].class == Class::Air {
+                continue;
+            }
+            let v = &self.vehicles[i];
+            cars.push(Car { body: footprint(&self.specs[i], v.pos, v.rot), vel: v.vel.xz() });
+            index.push(i);
+        }
+        let knocked = self.peds.step(dt, self.light_t, &cars);
+        let a = self.active;
+        let driving = !self.on_foot && self.specs[a].class != Class::Air;
+        let mut flags = 0u8;
+        if driving {
+            if knocked.iter().any(|&k| index[k] == a) {
+                flags |= 2;
+                self.hit_pulse = 1.0;
+            }
+            let body = footprint(&self.specs[a], self.vehicles[a].pos, self.vehicles[a].rot);
+            if self.peds.violation(&body, self.vehicles[a].speed.abs()) {
+                flags |= 1;
+            }
+        }
+        self.ped_flags = flags;
     }
 
     /// A vehicle's footprint as an obstacle others can shove; aircraft stay put.
@@ -873,6 +943,8 @@ impl Game {
                             signal: self.cabins[a].signal,
                             lights,
                             hits: &[],
+                            peds: Some(&self.peds),
+                            ped: 0,
                         };
                         let out = self.auto.drive(run, &env, dt);
                         ctl = (out.steer, out.throttle, out.brake);
@@ -904,6 +976,8 @@ impl Game {
                         signal: self.cabins[a].signal,
                         lights,
                         hits: &hits,
+                        peds: Some(&self.peds),
+                        ped: self.ped_flags,
                     };
                     run.update(&env, dt);
                     if run.done || run.failed {
@@ -1479,6 +1553,48 @@ impl Game {
                 let i = self.push_inst(&m, white, zero, zero);
                 self.draw(mesh, i, 1, ALL);
             }
+        }
+
+        // --- Pedestrians: torsos, then arms, then legs, each one instanced draw.
+        {
+            let mut roots: Vec<(M4, f32, [f32; 4])> = Vec::with_capacity(self.peds.list.len());
+            for p in &self.peds.list {
+                let pos = self.peds.pos(p);
+                let h = self.course.height(pos) + 0.02;
+                let mut q = Quat::from_yaw(p.yaw);
+                let mut y = h;
+                let mut swing = p.phase.sin() * clamp(p.speed / 1.6, 0.0, 1.2) * 0.5;
+                if p.state == PedState::Down {
+                    let k = clamp(p.t / 0.45, 0.0, 1.0);
+                    q = q.mul(Quat::axis_angle(v3(0.0, 0.0, 1.0), p.fall * k * 1.5));
+                    y += 0.12 * k;
+                    swing = 0.25;
+                }
+                let bob = (p.phase * 2.0).cos().abs() * 0.025 * clamp(p.speed, 0.0, 1.0);
+                let m = M4::from_rts(q, pos.v3(y + bob), v3(p.size, p.size, p.size));
+                roots.push((m, swing, [p.shirt[0], p.shirt[1], p.shirt[2], 1.0]));
+            }
+            let first = (self.inst.len() / INST_F32) as u32;
+            for (m, _, tint) in &roots {
+                self.push_inst(m, *tint, zero, zero);
+            }
+            self.draw(self.ped_mesh, first, roots.len() as u32, ALL);
+            let first = (self.inst.len() / INST_F32) as u32;
+            for (m, sw, tint) in &roots {
+                for (x, a) in [(-0.24, *sw), (0.24, -*sw)] {
+                    let am = m.mul(&M4::from_rt(rot_x(a), v3(x, 1.39, 0.0)));
+                    self.push_inst(&am, *tint, zero, zero);
+                }
+            }
+            self.draw(self.ped_mesh + 1, first, roots.len() as u32 * 2, ALL);
+            let first = (self.inst.len() / INST_F32) as u32;
+            for (m, sw, tint) in &roots {
+                for (x, a) in [(-0.095, -*sw), (0.095, *sw)] {
+                    let lm = m.mul(&M4::from_rt(rot_x(a), v3(x, 0.84, 0.0)));
+                    self.push_inst(&lm, *tint, zero, zero);
+                }
+            }
+            self.draw(self.ped_mesh + 2, first, roots.len() as u32 * 2, ALL);
         }
 
         // --- Route guide and stop zone.

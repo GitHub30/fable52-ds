@@ -170,6 +170,33 @@ impl Obb {
     }
 }
 
+/// A zebra crossing across a road.
+#[derive(Clone, Copy, Debug)]
+pub struct Crosswalk {
+    pub p: V2,
+    /// Yaw of the traffic crossing it; the stripes run along it.
+    pub yaw: f32,
+    /// Half length across the road.
+    pub half: f32,
+    /// Signal group of the traffic, or -1 where there is no signal.
+    pub group: i8,
+}
+
+/// Half depth of a crosswalk along the traffic, stripes included.
+pub const CROSSWALK_HD: f32 = 1.5;
+
+impl Crosswalk {
+    pub fn f(&self) -> V2 {
+        V2::from_yaw(self.yaw)
+    }
+    /// Position across the road (along `f().left()`) and along the traffic.
+    pub fn local(&self, p: V2) -> (f32, f32) {
+        let q = p - self.p;
+        let f = self.f();
+        (q.dot(f.left()), q.dot(f))
+    }
+}
+
 #[derive(Clone, Copy, Debug)]
 pub struct Tree {
     pub p: V2,
@@ -569,8 +596,9 @@ pub struct Course {
     pub signals: Vec<Signal>,
     pub signs: Vec<Sign>,
     pub stop_lines: Vec<StopLine>,
-    /// Crosswalk centres with travel yaw and half length across the road.
-    pub crosswalks: Vec<(V2, f32, f32)>,
+    pub crosswalks: Vec<Crosswalk>,
+    /// "Crosswalk ahead" diamonds painted on the approach lanes: centre and travel yaw.
+    pub diamonds: Vec<(V2, f32)>,
     /// Level-crossing warning posts (position, facing yaw).
     pub xing_posts: Vec<(V2, f32)>,
     /// Street lamps (position, facing yaw).
@@ -611,6 +639,7 @@ impl Course {
             signs: Vec::new(),
             stop_lines: Vec::new(),
             crosswalks: Vec::new(),
+            diamonds: Vec::new(),
             xing_posts: Vec::new(),
             lamps: Vec::new(),
             buildings: Vec::new(),
@@ -745,6 +774,7 @@ impl Course {
         town::roads(&mut c);
         c.place_features(south);
         town::features(&mut c);
+        c.paint_diamonds();
         c
     }
 
@@ -846,8 +876,10 @@ impl Course {
             let f = V2::from_yaw(yaw);
             let centre = f * -9.0;
             self.stop_lines.push(StopLine { p: centre + f.left() * LANE_MAIN, yaw, half: LANE_MAIN - 0.15, kind: 1 + (k % 2) as u8 });
-            self.crosswalks.push((f * -6.2, yaw, HW_MAIN - 0.2));
+            self.crosswalks.push(Crosswalk { p: f * -6.2, yaw, half: HW_MAIN - 0.2, group: (k % 2) as i8 });
         }
+        // A crossing without signals on the loop's east straight.
+        self.crosswalks.push(Crosswalk { p: v2(LOOP_X, -20.0), yaw: 0.0, half: HW_MAIN - 0.2, group: -1 });
 
         // --- Stop lines + stop signs where side roads meet bigger roads.
         let mut stops: Vec<(V2, f32, f32)> = Vec::new();
@@ -1000,6 +1032,70 @@ impl Course {
         for p in self.cones.clone() {
             self.add_prop(Look::Cone, Obstacle::Cone, p, 0.16, 0.0, 1.0);
         }
+    }
+
+    /// The diamonds 30 m and 50 m before each crosswalk, in the lane that leads to it, where
+    /// that lane runs straight and clear of junctions and other road paint.
+    fn paint_diamonds(&mut self) {
+        let mut out = Vec::new();
+        for (ci, cw) in self.crosswalks.iter().enumerate() {
+            let hw = cw.half + 0.2;
+            let lane = hw * 0.5;
+            for sgn in [1.0f32, -1.0] {
+                let d = cw.f() * sgn;
+                let l = d.left();
+                let mut last: Option<f32> = None;
+                // 30 m and 50 m before; where that spot is taken, the nearest free one close by.
+                for (dist, tries) in [(30.0f32, [0.0f32, -3.0, 3.0, -6.0, 6.0, -9.0]), (50.0, [0.0, -4.0, 4.0, -8.0, 8.0, -12.0])] {
+                    for off in tries {
+                        let at = dist + off;
+                        if last.is_some_and(|x| at - x < 12.0) {
+                            continue;
+                        }
+                        let q = cw.p - d * (at + CROSSWALK_HD) + l * lane;
+                        if self.diamond_fits(ci, q, d, lane) {
+                            out.push((q, d.yaw()));
+                            last = Some(at);
+                            break;
+                        }
+                    }
+                    if last.is_none() {
+                        // Without the first one, no second one either.
+                        break;
+                    }
+                }
+            }
+        }
+        self.diamonds = out;
+    }
+
+    /// A diamond fits where the lane runs straight on plain road with nothing else painted
+    /// near, and no other crosswalk comes first.
+    fn diamond_fits(&self, ci: usize, q: V2, d: V2, lane: f32) -> bool {
+        let l = d.left();
+        let cw = &self.crosswalks[ci];
+        for k in -4..=4 {
+            let a = q + d * k as f32;
+            for o in [-lane + 0.2, 0.0, lane - 0.2, -lane * 3.0 + 0.4] {
+                if self.ground(a + l * o).surf != Surf::Road {
+                    return false;
+                }
+            }
+            for o in [lane + 1.6, -lane * 3.0 - 1.6] {
+                if self.ground(a + l * o).surf == Surf::Road {
+                    return false;
+                }
+            }
+        }
+        let clear = |p: V2| p.dist(q) > 9.0;
+        let reach = (cw.p - q).dot(d);
+        let between = |p: V2| {
+            let t = (p - q).dot(d);
+            t > 0.0 && t < reach && ((p - q) - d * t).len() < 6.0
+        };
+        self.stop_lines.iter().all(|s| clear(s.p))
+            && self.crosswalks.iter().enumerate().all(|(k, c)| k == ci || (clear(c.p) && !between(c.p)))
+            && self.signs.iter().all(|s| s.style != 2 || clear(s.p))
     }
 
     pub(crate) fn add_prop(&mut self, look: Look, kind: Obstacle, p: V2, r: f32, yaw: f32, scale: f32) {

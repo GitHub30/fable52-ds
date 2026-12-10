@@ -9,6 +9,7 @@ pub mod lesson;
 pub mod math;
 pub mod mesh;
 pub mod physics;
+pub mod peds;
 pub mod props;
 pub mod town;
 pub mod vehicle;

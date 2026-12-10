@@ -152,6 +152,9 @@ export default {
   'event.rollback2': 'Rolled back a long way',
   'event.upset': 'Rolled over (test ended)',
   'event.offroute': 'Get back on the route',
+  'event.pedestrian': 'Failed to yield to a pedestrian (test ended)',
+  'event.pedhit': 'Hit a pedestrian (test ended)',
+  'hint.mouselook': 'Click to look around (Esc to release)',
 
   'notice.need_brake': 'Press the brake first',
   'notice.need_p': 'Shift to P first',

@@ -989,13 +989,25 @@ pub fn build_world(c: &Course) -> Mesh {
     for s in &c.stop_lines {
         m.ground_quad(s.p, V2::from_yaw(s.yaw), s.half, 0.225, LINE_Y, WHITE, mt_line);
     }
-    for (p, yaw, half) in &c.crosswalks {
+    for cw in &c.crosswalks {
+        let f = cw.f();
+        let l = f.left();
+        let mut o = -cw.half + 0.3;
+        while o < cw.half - 0.2 {
+            m.ground_quad(cw.p + l * o, f, 0.225, CROSSWALK_HD, LINE_Y, WHITE, mt_line);
+            o += 0.9;
+        }
+    }
+    // "Crosswalk ahead": an outlined diamond 5 m long and 1.5 m wide.
+    for (p, yaw) in &c.diamonds {
         let f = V2::from_yaw(*yaw);
         let l = f.left();
-        let mut o = -*half + 0.3;
-        while o < *half - 0.2 {
-            m.ground_quad(*p + l * o, f, 0.225, 1.5, LINE_Y, WHITE, mt_line);
-            o += 0.9;
+        let tips = [*p + f * 2.5, *p + l * 0.75, *p - f * 2.5, *p - l * 0.75];
+        for k in 0..4 {
+            let (a, b) = (tips[k], tips[(k + 1) % 4]);
+            let d = b - a;
+            let len = d.len();
+            m.ground_quad((a + b) * 0.5, d * (1.0 / len), 0.1, len * 0.5 + 0.05, LINE_Y, WHITE, mt_line);
         }
     }
     // Apron parking bay lines and start box.

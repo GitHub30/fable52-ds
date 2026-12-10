@@ -152,6 +152,9 @@ export default {
   'event.rollback2': '경사로에서 크게 밀림',
   'event.upset': '전복(검정 중지)',
   'event.offroute': '코스로 돌아가세요',
+  'event.pedestrian': '횡단보행자 보호 위반(검정 중지)',
+  'event.pedhit': '보행자 충돌(검정 중지)',
+  'hint.mouselook': '클릭하면 마우스로 시점 조작 (Esc로 해제)',
 
   'notice.need_brake': '브레이크를 밟은 뒤 조작해 주세요',
   'notice.need_p': '변속기를 P에 넣어 주세요',

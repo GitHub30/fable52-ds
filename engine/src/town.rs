@@ -145,7 +145,10 @@ pub fn roads(c: &mut Course) {
         }
     }
     // A crossing in front of the gate.
-    c.crosswalks.push((v2(RING_X + 9.5, 0.0), 0.0, HW_TOWN - 0.2));
+    c.crosswalks.push(Crosswalk { p: v2(RING_X + 9.5, 0.0), yaw: 90.0 * DEG, half: HW_TOWN - 0.2, group: -1 });
+    // Crossings between junctions: on the main street and on the east avenue.
+    c.crosswalks.push(Crosswalk { p: v2(0.0, 152.0), yaw: 0.0, half: HW_TOWN - 0.2, group: -1 });
+    c.crosswalks.push(Crosswalk { p: v2(186.0, 0.0), yaw: 90.0 * DEG, half: HW_TOWN - 0.2, group: -1 });
 }
 
 /// Everything standing in the town. Runs after the school's own features.

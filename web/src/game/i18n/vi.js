@@ -152,6 +152,9 @@ export default {
   'event.rollback2': 'Xe trôi lùi quá xa',
   'event.upset': 'Lật xe (dừng bài thi)',
   'event.offroute': 'Hãy quay lại lộ trình',
+  'event.pedestrian': 'Không nhường đường cho người đi bộ (dừng bài thi)',
+  'event.pedhit': 'Va chạm người đi bộ (dừng bài thi)',
+  'hint.mouselook': 'Nhấp để xoay góc nhìn bằng chuột (Esc để thoát)',
 
   'notice.need_brake': 'Hãy đạp phanh trước',
   'notice.need_p': 'Hãy về số P trước',

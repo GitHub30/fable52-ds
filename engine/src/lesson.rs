@@ -4,6 +4,7 @@ use crate::course::*;
 use crate::math::*;
 use crate::physics::{Gear, Vehicle};
 use crate::vehicle::{Class, Spec};
+use crate::peds::{Car, Peds};
 
 pub const PASS_SCORE: i32 = 70;
 /// Speed limit inside the school grounds (m/s) with the tolerance used for scoring.
@@ -26,7 +27,7 @@ pub mod cmd {
 }
 
 /// Scoring events: (i18n key, points, fatal).
-pub const EVENTS: [(&str, i32, bool); 15] = [
+pub const EVENTS: [(&str, i32, bool); 17] = [
     ("", 0, false),
     ("kerb", -5, false),
     ("offroad", -20, false),
@@ -42,6 +43,8 @@ pub const EVENTS: [(&str, i32, bool); 15] = [
     ("rollback2", -15, false),
     ("upset", 0, true),
     ("offroute", 0, false),
+    ("pedestrian", 0, true),
+    ("pedhit", 0, true),
 ];
 pub const EV_KERB: u8 = 1;
 pub const EV_OFFROAD: u8 = 2;
@@ -57,6 +60,8 @@ pub const EV_ROLLBACK: u8 = 11;
 pub const EV_ROLLBACK2: u8 = 12;
 pub const EV_UPSET: u8 = 13;
 pub const EV_OFFROUTE: u8 = 14;
+pub const EV_PEDESTRIAN: u8 = 15;
+pub const EV_PEDHIT: u8 = 16;
 
 pub const LESSON_KEYS: [&str; 10] =
     ["engine", "loop", "scurve", "crank", "hill", "crossing", "signal", "turn", "parallel", "exam"];
@@ -381,6 +386,17 @@ pub struct SigReq {
     pub dir: i8,
 }
 
+/// Where the route passes over a crosswalk.
+#[derive(Clone, Copy, Debug)]
+pub struct CwReq {
+    pub leg: usize,
+    /// Route position (front of the vehicle) where it reaches the crosswalk's near edge.
+    pub s: f32,
+    pub idx: usize,
+    /// Position across the crosswalk where the route passes.
+    pub o: f32,
+}
+
 #[derive(Clone)]
 pub struct Lesson {
     pub id: usize,
@@ -392,6 +408,7 @@ pub struct Lesson {
     pub steps: Vec<Step>,
     pub stops: Vec<StopReq>,
     pub sigs: Vec<SigReq>,
+    pub cws: Vec<CwReq>,
 }
 
 struct Builder<'a> {
@@ -496,7 +513,30 @@ impl<'a> Builder<'a> {
             .map(|&(leg, p, dir, from)| SigReq { leg, s: self.legs[leg].s_near(p, from), dir })
             .collect();
         sigs.sort_by(|a, b| (a.leg, a.s).partial_cmp(&(b.leg, b.s)).unwrap());
-        Lesson { id, start, start_yaw, cold, legs: self.legs, steps: self.steps, stops, sigs }
+        // Crosswalks the route passes over.
+        let mut cws: Vec<CwReq> = Vec::new();
+        for (li, leg) in self.legs.iter().enumerate() {
+            if leg.reverse {
+                continue;
+            }
+            for (ci, cw) in self.c.crosswalks.iter().enumerate() {
+                for i in 0..leg.pts.len() - 1 {
+                    let (p, q) = (leg.pts[i], leg.pts[i + 1]);
+                    let ((op, ap), (_, aq)) = (cw.local(p), cw.local(q));
+                    if (ap < 0.0) != (aq < 0.0) {
+                        let t = ap / (ap - aq);
+                        let x = p + (q - p) * t;
+                        let o = cw.local(x).0;
+                        if o.abs() <= cw.half + 0.5 && op.is_finite() {
+                            let s = leg.cum[i] + p.dist(x) - CROSSWALK_HD;
+                            cws.push(CwReq { leg: li, s, idx: ci, o });
+                        }
+                    }
+                }
+            }
+        }
+        cws.sort_by(|a, b| (a.leg, a.s).partial_cmp(&(b.leg, b.s)).unwrap());
+        Lesson { id, start, start_yaw, cold, legs: self.legs, steps: self.steps, stops, sigs, cws }
     }
 }
 
@@ -1121,6 +1161,10 @@ pub struct Env<'a> {
     pub signal: i8,
     pub lights: [u8; 2],
     pub hits: &'a [crate::physics::HitEvent],
+    /// The pedestrians, for the demonstration driver to give way to.
+    pub peds: Option<&'a Peds>,
+    /// 1: moving over a crosswalk without giving way; 2: knocked someone down.
+    pub ped: u8,
 }
 
 pub struct Run {
@@ -1152,6 +1196,7 @@ pub struct Run {
     off_dist: f32,
     on_timer: f32,
     hit_cool: f32,
+    ped_flag: bool,
     speed_cool: f32,
     belt_flag: bool,
     s_max: f32,
@@ -1189,6 +1234,7 @@ impl Run {
             off_dist: 0.0,
             on_timer: 0.0,
             hit_cool: 0.0,
+            ped_flag: false,
             speed_cool: 0.0,
             belt_flag: false,
             s_max: 0.0,
@@ -1336,6 +1382,14 @@ impl Run {
         if veh.is_upset() {
             self.event(EV_UPSET);
         }
+
+        // --- Pedestrians.
+        if e.ped & 2 != 0 {
+            self.event(EV_PEDHIT);
+        } else if e.ped & 1 != 0 && !self.ped_flag {
+            self.event(EV_PEDESTRIAN);
+        }
+        self.ped_flag = e.ped & 1 != 0;
 
         // --- Stop lines.
         while let Some(r) = self.lesson.stops.get(self.stop_i).copied() {
@@ -1683,6 +1737,19 @@ impl Auto {
                 }
             }
         }
+        // Give way at crosswalks: stop short of one where someone is crossing or about to.
+        if let Some(peds) = e.peds {
+            let hw = spec.half_width() + 0.3;
+            for r in run.lesson.cws.iter().filter(|r| r.leg == run.leg && !leg.reverse) {
+                let dl = r.s - 1.0 - front_s;
+                if dl < -0.6 || dl > 45.0 {
+                    continue;
+                }
+                if peds.must_yield(r.idx, r.o - hw, r.o + hw, true) {
+                    stop_d = stop_d.min(dl.max(0.0));
+                }
+            }
+        }
         if stop_d < 60.0 {
             vt = vt.min((2.0 * 0.9 * (stop_d - 0.1).max(0.0)).sqrt());
             if stop_d < 0.12 {
@@ -1739,6 +1806,7 @@ pub fn run_demo(id: usize, spec_idx: usize, max_time: f32, light_offset: f32) ->
     }
     let mut run = Run::new(lesson);
     let mut auto = Auto::new();
+    let mut peds = Peds::new(&c);
     let dt = 1.0 / 60.0;
     let mut t = 0.0;
     let mut trace = Vec::new();
@@ -1746,12 +1814,15 @@ pub fn run_demo(id: usize, spec_idx: usize, max_time: f32, light_offset: f32) ->
     while t < max_time && !run.done && !run.failed {
         let lights = light_state(t + light_offset);
         let hits = std::mem::take(&mut veh.hits);
+        let body = crate::physics::footprint(spec, veh.pos, veh.rot);
+        let knocked = peds.step(dt, t + light_offset, &[Car { body, vel: veh.vel.xz() }]);
+        let ped = if !knocked.is_empty() { 2 } else if peds.violation(&body, veh.speed.abs()) { 1 } else { 0 };
         {
-            let env = Env { veh: &veh, spec, belt: cabin.belt, signal: cabin.signal, lights, hits: &hits };
+            let env = Env { veh: &veh, spec, belt: cabin.belt, signal: cabin.signal, lights, hits: &hits, peds: Some(&peds), ped };
             run.update(&env, dt);
         }
         let out = {
-            let env = Env { veh: &veh, spec, belt: cabin.belt, signal: cabin.signal, lights, hits: &[] };
+            let env = Env { veh: &veh, spec, belt: cabin.belt, signal: cabin.signal, lights, hits: &[], peds: Some(&peds), ped: 0 };
             auto.drive(&run, &env, dt)
         };
         veh.ctl.steer = out.steer;

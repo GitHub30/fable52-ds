@@ -64,6 +64,7 @@ export class Input {
   }
 
   destroy() {
+    this.unlockPointer();
     this.abort.abort();
     this.stopTilt();
   }
@@ -228,34 +229,78 @@ export class Input {
     el.addEventListener('pointercancel', up);
   }
 
-  /** Dragging on the scene looks around. */
+  /**
+   * Looking around. With a mouse a click locks the pointer to the scene and the view then
+   * follows the mouse's movement until Esc releases it; touch and pen drag the view.
+   */
   bindLook(el) {
-    el.addEventListener('pointerdown', (e) => {
-      if (this.lookId !== null) return;
-      this.lookId = e.pointerId;
-      this.lookLast = this.local(e);
-      el.setPointerCapture(e.pointerId);
-    });
-    el.addEventListener('pointermove', (e) => {
-      if (e.pointerId !== this.lookId) return;
-      const p = this.local(e);
-      this.lookDx += p.x - this.lookLast.x;
-      this.lookDy += p.y - this.lookLast.y;
-      this.lookLast = p;
-    });
+    this.lookEl = el;
+    const o = { signal: this.abort.signal };
+    el.addEventListener(
+      'pointerdown',
+      (e) => {
+        if (e.pointerType === 'mouse') {
+          if (e.button === 0 && this.enabled && document.pointerLockElement !== el) this.lockPointer();
+          return;
+        }
+        if (this.lookId !== null) return;
+        this.lookId = e.pointerId;
+        this.lookLast = this.local(e);
+        el.setPointerCapture(e.pointerId);
+      },
+      o,
+    );
+    el.addEventListener(
+      'pointermove',
+      (e) => {
+        if (e.pointerId !== this.lookId) return;
+        const p = this.local(e);
+        this.lookDx += p.x - this.lookLast.x;
+        this.lookDy += p.y - this.lookLast.y;
+        this.lookLast = p;
+      },
+      o,
+    );
+    document.addEventListener(
+      'mousemove',
+      (e) => {
+        if (document.pointerLockElement !== el || !this.enabled) return;
+        // Browsers sometimes report one huge jump right after locking.
+        if (Math.abs(e.movementX) > 400 || Math.abs(e.movementY) > 400) return;
+        this.lookDx += e.movementX;
+        this.lookDy += e.movementY;
+      },
+      o,
+    );
     const up = (e) => {
       if (e.pointerId === this.lookId) this.lookId = null;
     };
-    el.addEventListener('pointerup', up);
-    el.addEventListener('pointercancel', up);
+    el.addEventListener('pointerup', up, o);
+    el.addEventListener('pointercancel', up, o);
     el.addEventListener(
       'wheel',
       (e) => {
         this.lookDy += clamp(e.deltaY, -60, 60) * 0.3;
         e.preventDefault();
       },
-      { passive: false },
+      { passive: false, signal: this.abort.signal },
     );
+  }
+
+  lockPointer() {
+    const el = this.lookEl;
+    if (!el || !el.requestPointerLock) return;
+    try {
+      const r = el.requestPointerLock();
+      // Newer browsers return a promise that rejects when the lock is refused.
+      if (r && typeof r.catch === 'function') r.catch(() => {});
+    } catch {
+      // Not allowed here (an embedded frame without permission): drag still works.
+    }
+  }
+
+  unlockPointer() {
+    if (document.pointerLockElement && document.pointerLockElement === this.lookEl) document.exitPointerLock();
   }
 
   // --- Tilt steering --------------------------------------------------------------------

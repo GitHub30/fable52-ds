@@ -230,7 +230,11 @@ export class UI {
       return b;
     });
     const cluster = h('div', { class: 'wd-glass wd-cluster' }, h('div', { class: 'wd-speed' }, this.speedNum, h('span', { text: 'km/h' })), h('div', { class: 'wd-meter' }, this.state, h('div', { class: 'wd-rpm' }, this.rpmBar)), gear);
-    const dash = h('div', { class: 'wd-dash wd-drive-only' }, (this.keysHint = h('div', { class: 'wd-keys-hint', text: '↑ ↓ ← →  /  W A S D' })), switches, cluster);
+    // With a mouse the view follows the mouse once the pointer is locked to the scene.
+    this.lookHint = h('div', { class: 'wd-keys-hint wd-look-hint', text: t('hint.mouselook') });
+    this.onLock = () => (this.lookHint.hidden = !!document.pointerLockElement);
+    document.addEventListener('pointerlockchange', this.onLock);
+    const dash = h('div', { class: 'wd-dash wd-drive-only' }, h('div', { class: 'wd-hints' }, (this.keysHint = h('div', { class: 'wd-keys-hint', text: '↑ ↓ ← →  /  W A S D' })), this.lookHint), switches, cluster);
 
     const brake = h('button', { type: 'button', class: 'wd-pedal is-brake', 'aria-label': t('ctl.brake') }, t('ctl.brake'));
     const accel = h('button', { type: 'button', class: 'wd-pedal is-accel', 'aria-label': t('ctl.accel') }, t('ctl.accel'));
@@ -822,6 +826,7 @@ export class UI {
   }
 
   destroy() {
+    document.removeEventListener('pointerlockchange', this.onLock);
     this.ui.remove();
   }
 }

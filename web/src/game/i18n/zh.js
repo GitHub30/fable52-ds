@@ -152,6 +152,9 @@ export default {
   'event.rollback2': '坡道严重后溜',
   'event.upset': '车辆侧翻（考试中止）',
   'event.offroute': '请回到路线上',
+  'event.pedestrian': '妨碍行人横穿（考试中止）',
+  'event.pedhit': '撞到行人（考试中止）',
+  'hint.mouselook': '点击后用鼠标转动视角（按 Esc 退出）',
 
   'notice.need_brake': '请先踩住制动踏板',
   'notice.need_p': '请先挂入 P 挡',
