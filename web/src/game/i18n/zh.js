@@ -52,6 +52,8 @@ export default {
   'veh.fire.desc': '后轮为双胎的中型泵浦车，可使用警灯和警笛。',
   'veh.heli': 'CH-47J 运输直升机',
   'veh.heli.desc': '仅限自由驾驶。从停机坪起飞，从空中俯瞰场地。',
+  'veh.evbus': '小型电动巴士',
+  'veh.evbus.desc': '靠电动机安静行驶的低地板小型公交车。没有发动机声，起步非常平顺。',
   'spec.len': '全长',
   'spec.width': '全宽',
   'spec.turn': '最小转弯半径',

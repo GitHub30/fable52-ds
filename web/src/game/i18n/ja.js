@@ -52,6 +52,8 @@ export default {
   'veh.fire.desc': '後輪がダブルタイヤの中型車。赤色灯とサイレンを使えます。',
   'veh.heli': '輸送ヘリコプター CH-47J',
   'veh.heli.desc': 'フリー走行専用。ヘリポートから離陸してコースを空から眺められます。',
+  'veh.evbus': '小型EVバス',
+  'veh.evbus.desc': '電気モーターで静かに走る低床の小型路線バス。エンジン音がなく、発進がなめらかです。',
   'spec.len': '全長',
   'spec.width': '全幅',
   'spec.turn': '最小回転半径',

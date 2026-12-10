@@ -7,7 +7,7 @@ import { FAR_SIDE, NEAR_SIDE, modelFiles } from './models.js';
 
 // The order of the engine's vehicle list (engine/src/vehicle.rs): the saved `vehicle` setting
 // is an index into it.
-const VEHICLES = ['hybrid', 'kei', 'truck_m', 'truck_l', 'bus', 'minivan', 'police', 'fire', 'heli'];
+const VEHICLES = ['hybrid', 'kei', 'truck_m', 'truck_l', 'bus', 'minivan', 'police', 'fire', 'heli', 'evbus'];
 const TREES = ['tree_broad', 'tree_cherry', 'tree_conifer'];
 
 let playing = false;

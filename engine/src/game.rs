@@ -171,7 +171,7 @@ const ENVS: [EnvSet; 4] = [
 ];
 
 /// Where each vehicle is kept, in the order of the specifications: (x, z, yaw).
-const PARKING: [(f32, f32, f32); 9] = [
+const PARKING: [(f32, f32, f32); 10] = [
     (-8.8, 77.6, 0.0),
     (-12.0, 77.8, 0.0),
     (14.0, 78.6, -90.0 * DEG),
@@ -181,6 +181,7 @@ const PARKING: [(f32, f32, f32); 9] = [
     (-18.4, 77.6, 0.0),
     (41.0, 77.4, 0.0),
     (HELIPAD.x, HELIPAD.z, 90.0 * DEG),
+    (1.5, 78.6, -90.0 * DEG),
 ];
 const SHOWROOM: (f32, f32, f32) = (0.0, 70.8, 118.0 * DEG);
 /// How far the helicopter may stray from the school.

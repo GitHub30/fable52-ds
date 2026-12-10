@@ -18,7 +18,7 @@ export default {
     note: 'Opens full screen in landscape (needs a WebGPU browser)',
     noscript: 'JavaScript is required to run the simulator.',
     install: 'Install as an app',
-    badges: ['10 lessons', '9 vehicles', 'Driver & third-person views', 'Tilt steering'],
+    badges: ['10 lessons', '10 vehicles', 'Driver & third-person views', 'Tilt steering'],
     alt: 'A red hybrid hatchback driving through the S-curve of a driving school course lined with red and white poles',
   },
   features: {
@@ -54,7 +54,7 @@ export default {
     lead: 'The first lesson, “{lesson}”, walks you through these {n} steps in order.',
   },
   vehicles: {
-    title: 'Nine vehicles to choose from',
+    title: 'Ten vehicles to choose from',
     lead: 'Body size, wheelbase and seating position all differ, so the same course asks for different steering. You can change the paint colour too.',
   },
   controls: {
@@ -100,7 +100,7 @@ export default {
       ['Is it free? Do I need to install anything or sign up?', 'It is free, with nothing to install and no account required. Open the page and press “Start a lesson”. If you add it to your home screen it launches full screen as an app and works offline.'],
       ['Which exercises can I practise?', 'Starting the engine and moving off, the outer loop, S-curve, crank, hill start, level crossing, traffic lights and turns, reversing into a bay, parallel parking and a final test course: 10 in total, plus an unscored free drive.'],
       ['Does it work on a phone?', 'Yes. On a phone with WebGPU you steer by tilting the device, or switch to a touch steering wheel or left/right buttons. The game switches to landscape full screen automatically when you start (on iPhone, add it to the Home Screen and open it from there for a full-screen view).'],
-      ['Which vehicles can I drive?', 'Nine: a hybrid hatchback, a kei car, a minivan, a medium truck, a heavy truck, a coach bus, a patrol car, a fire engine and a CH-47J transport helicopter. Each has its own size and turning radius. The patrol car and fire engine have working warning lights and a siren, and the helicopter flies from the helipad in free drive.'],
+      ['Which vehicles can I drive?', 'Ten: a hybrid hatchback, a kei car, a minivan, a medium truck, a heavy truck, a coach bus, a small electric bus, a patrol car, a fire engine and a CH-47J transport helicopter. Each has its own size and turning radius. The patrol car and fire engine have working warning lights and a siren, and the helicopter flies from the helipad in free drive.'],
       ['What is Google sign-in used for?', 'Signing in keeps lesson progress and best scores separate for each account. The data stays on your device and is never sent to a server. Everything works without signing in.'],
       ['Will it help me get a real driving licence?', 'It helps you picture the procedures and get a feel for vehicle size, but it does not replace real lessons or theory study. Traffic rules follow Japan’s left-hand traffic. On real roads always follow your instructor and the law.'],
       ['What if it does not run?', 'Use a current browser with WebGPU such as Chrome, Edge or Safari. If it runs slowly, set Graphics to “Light” in the settings.'],

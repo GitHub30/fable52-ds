@@ -611,7 +611,11 @@ impl Vehicle {
         let mut target = 0.0;
         if self.engine_on {
             let span = spec.max_rpm - spec.idle_rpm;
-            if spec.hybrid {
+            if spec.electric {
+                // The motor only turns with the wheels: nothing runs at rest.
+                self.ev_mode = true;
+                target = spec.max_rpm * clamp(v / 22.0, 0.0, 1.0);
+            } else if spec.hybrid {
                 let need = th > 0.3 || v > 9.0;
                 self.ev_mode = !need;
                 target = if need { spec.idle_rpm + span * clamp(0.15 + th * 0.75 + v / 60.0, 0.0, 1.0) } else { 0.0 };
@@ -630,7 +634,7 @@ impl Vehicle {
                 // CVT-like.
                 target = spec.idle_rpm + span * clamp(th * 0.72 + v / 45.0, 0.0, 1.0);
             }
-            if !spec.hybrid {
+            if !spec.hybrid && !spec.electric {
                 target = target.max(spec.idle_rpm);
             }
         } else {

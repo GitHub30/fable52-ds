@@ -52,6 +52,8 @@ export default {
   'veh.fire.desc': 'Xe bơm cỡ trung, bánh sau đôi, có đèn ưu tiên và còi hụ.',
   'veh.heli': 'Trực thăng vận tải CH-47J',
   'veh.heli.desc': 'Chỉ dùng ở chế độ lái tự do. Cất cánh từ bãi đáp và ngắm sân tập từ trên cao.',
+  'veh.evbus': 'Xe buýt điện cỡ nhỏ',
+  'veh.evbus.desc': 'Xe buýt thành phố sàn thấp chạy bằng pin, êm ái. Không có tiếng động cơ và khởi hành rất mượt.',
   'spec.len': 'Chiều dài',
   'spec.width': 'Chiều rộng',
   'spec.turn': 'Bán kính quay vòng',

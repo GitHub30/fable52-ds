@@ -52,6 +52,8 @@ export default {
   'veh.fire.desc': 'A mid-size pumper with twin rear tyres, warning lights and siren.',
   'veh.heli': 'CH-47J transport helicopter',
   'veh.heli.desc': 'Free drive only. Lift off from the helipad and see the course from above.',
+  'veh.evbus': 'Small electric bus',
+  'veh.evbus.desc': 'A quiet low-floor city bus on battery power. No engine noise, and it pulls away smoothly.',
   'spec.len': 'Length',
   'spec.width': 'Width',
   'spec.turn': 'Turning radius',

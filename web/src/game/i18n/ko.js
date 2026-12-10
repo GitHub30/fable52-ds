@@ -52,6 +52,8 @@ export default {
   'veh.fire.desc': '뒷바퀴가 복륜인 중형차. 경광등과 사이렌을 사용할 수 있습니다.',
   'veh.heli': 'CH-47J 수송 헬리콥터',
   'veh.heli.desc': '자유 주행 전용. 헬리패드에서 이륙해 코스를 하늘에서 볼 수 있습니다.',
+  'veh.evbus': '소형 전기버스',
+  'veh.evbus.desc': '전기 모터로 조용히 달리는 저상 소형 노선버스. 엔진 소리가 없고 출발이 부드럽습니다.',
   'spec.len': '전장',
   'spec.width': '전폭',
   'spec.turn': '최소 회전 반경',
