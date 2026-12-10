@@ -109,7 +109,7 @@ export default {
   footer: {
     disclaimer: 'Wakaba Drive 是用于学习和娱乐的模拟器，与任何真实的驾校或汽车厂商无关。',
     privacyTitle: '隐私',
-    privacy: '本站不使用广告和访问统计。设置和进度保存在浏览器的本地存储中，不会发送到服务器。为了显示 Google 登录（One Tap），在您开始操作页面后会从 accounts.google.com 加载 Google 的登录脚本，此时 IP 地址等连接信息会发送给 Google（如果浏览器启用了 Global Privacy Control，则只在您点击登录按钮时才加载）。登录后，设备上只保存显示名称、头像地址以及由账号 ID 经不可逆转换得到的值，头像从 Google 的服务器加载。退出登录时，也可以删除保存在本设备上的记录。',
+    privacy: '本站不使用广告和访问统计。设置和进度保存在浏览器的本地存储中，不会发送到服务器。但如果您把课题结果登记到排行榜，输入的名字、课题、分数、用时，以及本设备随机生成的 ID 经不可逆转换后的值会发送到排行榜服务器（Cloudflare），名字、分数和用时将公开显示。为防止连续提交，IP 地址会转换为每天变化的不可逆值，仅保存 1 小时。为了显示 Google 登录（One Tap），在您开始操作页面后会从 accounts.google.com 加载 Google 的登录脚本，此时 IP 地址等连接信息会发送给 Google（如果浏览器启用了 Global Privacy Control，则只在您点击登录按钮时才加载）。登录后，设备上只保存显示名称、头像地址以及由账号 ID 经不可逆转换得到的值，头像从 Google 的服务器加载。退出登录时，也可以删除保存在本设备上的记录。',
     source: '源代码（GitHub）',
     top: '回到顶部',
   },

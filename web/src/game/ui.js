@@ -2,6 +2,7 @@
 
 import { CMD, HUD, MODE, stepsFor } from './engine.js';
 import { WHEEL_LOCK } from './input.js';
+import * as ranking from './ranking.js';
 
 const ICONS = {
   engine: '<path d="M12 3v9"/><path d="M6.3 6.8a8 8 0 1 0 11.4 0"/>',
@@ -19,6 +20,7 @@ const ICONS = {
   right: '<path d="m13 5 7 7-7 7v-4.2H4V9.200h9Z"/>',
   settings: '<circle cx="12" cy="12" r="3"/><path d="M19.400 13.500a7.600 7.600 0 0 0 0-3l2-1.500-2-3.400-2.300.9a7.600 7.600 0 0 0-2.600-1.500L14 2.500h-4l-.500 2.500a7.600 7.600 0 0 0-2.600 1.500l-2.300-.9-2 3.400 2 1.500a7.600 7.600 0 0 0 0 3l-2 1.500 2 3.400 2.300-.9a7.600 7.600 0 0 0 2.600 1.500l.500 2.500h4l.500-2.500a7.600 7.600 0 0 0 2.600-1.500l2.300.9 2-3.400Z"/>',
   close: '<path d="M6 6l12 12M18 6 6 18"/>',
+  trophy: '<path d="M8 4h8v5a4 4 0 0 1-8 0Z"/><path d="M8 6H5a3 3 0 0 0 3 4M16 6h3a3 3 0 0 1-3 4"/><path d="M12 13v4M8.5 20h7l-.8-3h-5.4Z"/>',
   prev: '<path d="m14.500 5.500-6.500 6.500 6.500 6.500"/>',
   next: '<path d="m9.500 5.500 6.500 6.500-6.500 6.500"/>',
   door: '<path d="M6 21V4.500A1.500 1.500 0 0 1 7.500 3h9A1.500 1.500 0 0 1 18 4.500V21"/><path d="M4 21h16"/><circle cx="14.500" cy="12.500" r=".8"/>',
@@ -77,6 +79,8 @@ function h(tag, attrs, ...kids) {
 }
 
 const fmtTime = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+/** Minutes, seconds and tenths, for the ranking where runs are close. */
+const fmtTime1 = (s) => `${Math.floor(s / 60)}:${(s % 60).toFixed(1).padStart(4, '0')}`;
 
 export class UI {
   /**
@@ -560,6 +564,7 @@ export class UI {
         return s.firstChild;
       })(), host.appName),
       this.userChip,
+      this.menuButton('trophy', t('rank.title'), () => this.openRanking()),
       this.menuButton('settings', t('menu.settings'), () => this.openSettings()),
       this.menuButton('close', t('menu.exit'), () => host.exit()),
     );
@@ -678,7 +683,7 @@ export class UI {
     });
     veil.addEventListener('keydown', (e) => {
       if (e.key !== 'Tab') return;
-      const f = [...box.querySelectorAll('button:not([disabled]):not([hidden]), input')].filter((el) => el.offsetParent !== null);
+      const f = [...box.querySelectorAll('button:not([disabled]):not([hidden]), input, select')].filter((el) => el.offsetParent !== null);
       if (!f.length) return;
       const first = f[0];
       const lastEl = f[f.length - 1];
@@ -810,10 +815,145 @@ export class UI {
         h('div', { class: 'wd-result-head' }, stamp, nums),
         r.best ? h('p', { style: 'margin:8px 0 0;color:var(--accent);font-weight:800', text: t('result.best') }) : null,
         log,
+        r.ranked ? this.rankBox(r) : null,
         h('div', { class: 'wd-row' }, this.pill(t('result.menu'), () => host.toMenu(), true), this.pill(t('result.retry'), () => host.restart(), !r.passed ? false : true, !r.passed), r.passed && r.hasNext ? this.pill(t('result.next'), () => host.next(), false, true) : null),
       ),
       { label: r.passed ? t('result.pass') : r.failed ? t('result.stopped') : t('result.fail'), describedBy: 'wd-r-nums wd-r-log', wide: true, sticky: true },
     );
+  }
+
+  // ---------------------------------------------------------------------------------------
+  // Ranking
+
+  /**
+   * Boards of every lesson, by vehicle class.
+   * @param {{ lesson?: number, large?: boolean, back?: () => void }} opts `back` reopens the
+   *   screen this was opened from.
+   */
+  openRanking(opts = {}) {
+    const { t, meta } = this;
+    const s = this.menuState;
+    let li = opts.lesson ?? (this.selected >= 0 ? this.selected : 0);
+    let large = opts.large ?? !!(s && meta.vehicles[s.vehicle]?.large);
+    const body = h('div', { class: 'wd-rank-body', 'aria-live': 'polite' });
+    let seq = 0;
+    const load = async () => {
+      const my = ++seq;
+      body.replaceChildren(h('p', { class: 'wd-rank-msg', text: t('rank.loading') }));
+      try {
+        const r = await ranking.top(ranking.boardOf(meta.lessons[li].key, large));
+        if (my === seq) body.replaceChildren(this.rankTable(r));
+      } catch {
+        if (my === seq) body.replaceChildren(h('p', { class: 'wd-rank-msg', text: t('rank.error') }));
+      }
+    };
+    const select = h(
+      'select',
+      { class: 'wd-select', 'aria-label': t('rank.lesson'), on: { change: (e) => ((li = Number(e.target.value)), load()) } },
+      meta.lessons.map((l, i) => h('option', { value: String(i), selected: i === li }, `${i + 1}. ${t(`lesson.${l.key}`)}`)),
+    );
+    const cls = h('div', { class: 'wd-seg', role: 'group', 'aria-label': t('rank.class') });
+    const clsBtns = [
+      [false, t('rank.car')],
+      [true, t('rank.large')],
+    ].map(([v, label]) => {
+      const b = h('button', { type: 'button', text: label, 'aria-pressed': String(v === large), on: { click: () => {
+        large = v;
+        clsBtns.forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+        load();
+      } } });
+      cls.append(b);
+      return b;
+    });
+    const name = ranking.rankName();
+    const foot = h('p', { class: 'wd-rank-foot' });
+    if (name) {
+      foot.append(t('rank.as', { name }), ' ', h('button', { type: 'button', class: 'wd-link', text: t('rank.leave'), on: { click: () => {
+        ranking.leaveRanking();
+        foot.replaceChildren(t('rank.left'));
+      } } }));
+    } else foot.textContent = t('rank.how');
+    const close = () => {
+      this.closeModal();
+      if (opts.back) opts.back();
+    };
+    this.openModal(
+      h('div', null, h('h2', { text: t('rank.title') }), h('div', { class: 'wd-rank-pick' }, select, cls), body, foot, h('div', { style: 'margin-top:12px' }, this.pill(t('rank.close'), close, false, true))),
+      { label: t('rank.title'), wide: true, onClose: opts.back },
+    );
+    load();
+  }
+
+  rankTable(r) {
+    const { t } = this;
+    if (!r.entries.length) return h('p', { class: 'wd-rank-msg', text: t('rank.empty') });
+    const rows = r.entries.map((e) =>
+      h('tr', { class: r.me && r.me.rank === e.rank ? 'is-me' : null }, h('td', { text: String(e.rank) }), h('td', { class: 'wd-rank-name', text: e.name }), h('td', { text: String(e.score) }), h('td', { text: fmtTime1(e.time) })),
+    );
+    const head = h('tr', null, h('th', { text: t('rank.rank') }), h('th', { text: t('rank.name') }), h('th', { text: t('result.score') }), h('th', { text: t('result.time') }));
+    return h(
+      'div',
+      null,
+      h('div', { class: 'wd-rank-scroll' }, h('table', { class: 'wd-rank-table' }, h('thead', null, head), h('tbody', null, rows))),
+      h('p', { class: 'wd-rank-msg', text: r.me ? t('rank.you', { rank: r.me.rank, total: r.total }) : t('rank.total', { total: r.total }) }),
+    );
+  }
+
+  /**
+   * The ranking part of a passing result: a name to enter it under the first time, then the
+   * place it earned. What happened is kept on `r.ranked`, so reopening the result after
+   * looking at the boards does not send the run again.
+   */
+  rankBox(r) {
+    const { t } = this;
+    const rk = r.ranked;
+    const box = h('div', { class: 'wd-rank-box', 'aria-live': 'polite' });
+    const view = h('button', { type: 'button', class: 'wd-link', text: t('rank.view'), on: { click: () => this.openRanking({ lesson: rk.lesson, large: rk.large, back: () => this.showResult(r) }) } });
+    const show = () => {
+      const d = rk.done;
+      box.replaceChildren(h('p', { class: 'wd-rank-msg' }, h('b', { text: t('rank.place', { rank: d.rank, total: d.total }) }), d.best ? null : ` ${t('rank.kept')}`), view);
+    };
+    const form = (failed) => {
+      const msg = h('p', { class: 'wd-rank-msg', text: failed ? t('rank.error') : t('rank.join') });
+      const input = h('input', { type: 'text', class: 'wd-input', maxlength: '24', autocomplete: 'nickname', enterkeyhint: 'send', placeholder: t('rank.name.ph'), 'aria-label': t('rank.name'), value: rk.name || ranking.rankName() });
+      const go = () => {
+        const n = ranking.cleanName(input.value);
+        if (!n) {
+          msg.textContent = t('rank.name.bad');
+          input.focus();
+          return;
+        }
+        send(n);
+      };
+      input.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          go();
+        }
+      });
+      box.replaceChildren(msg, h('div', { class: 'wd-rank-form' }, input, h('button', { type: 'button', class: 'wd-pill', text: failed ? t('rank.retry') : t('rank.send'), on: { click: go } })), view);
+    };
+    const send = async (name) => {
+      rk.name = name;
+      rk.sending = true;
+      box.replaceChildren(h('p', { class: 'wd-rank-msg', text: t('rank.sending') }));
+      try {
+        rk.done = await ranking.submit(rk.board, name, rk.score, rk.time);
+        ranking.setRankName(name);
+        rk.failed = false;
+      } catch {
+        rk.failed = true;
+      }
+      rk.sending = false;
+      if (!box.isConnected) return;
+      if (rk.done) show();
+      else form(true);
+    };
+    if (rk.done) show();
+    else if (rk.sending) box.replaceChildren(h('p', { class: 'wd-rank-msg', text: t('rank.sending') }));
+    else if (!rk.failed && !rk.name && ranking.rankName()) send(ranking.rankName());
+    else form(rk.failed);
+    return box;
   }
 
   showError(message, canReload) {

@@ -1,0 +1,8 @@
+name = "wakaba-drive-ranking"
+main = "worker.js"
+compatibility_date = "2026-11-01"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "wakaba-drive-ranking"
+database_id = "4335e765-9442-4dba-84bf-4fc26f1ab0b6"

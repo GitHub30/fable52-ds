@@ -5,6 +5,7 @@ import { Renderer, webgpuSupported } from './renderer.js';
 import { Input } from './input.js';
 import { Sound } from './audio.js';
 import { UI } from './ui.js';
+import { boardOf } from './ranking.js';
 import * as store from '../store.js';
 import { enterFullscreen, isFullscreen, leaveFullscreen } from '../fullscreen.js';
 
@@ -582,7 +583,9 @@ class Game {
       this.refreshMenu();
     }
     const hasNext = this.meta.lessons.some((l, i) => i > cur && stepsFor(this.meta, Math.round(hud[HUD.VEHICLE]), i));
-    this.ui.showResult({ demo, passed, failed, score, time, log, best, hasNext });
+    // A pass can go on the online ranking; the result screen asks for a name the first time.
+    const ranked = !demo && lesson && passed && !failed ? { board: boardOf(lesson.key, large), lesson: cur, large, score, time } : null;
+    this.ui.showResult({ demo, passed, failed, score, time, log, best, hasNext, ranked });
   }
 }
 

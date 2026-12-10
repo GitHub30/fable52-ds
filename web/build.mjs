@@ -137,7 +137,7 @@ const cspFor = (css) =>
     `style-src 'self' ${cspHash(css)} ${GSI_BUTTON_STYLE} https://accounts.google.com/gsi/style`,
     "style-src-attr 'unsafe-inline'",
     `img-src 'self' ${[3, 4, 5, 6].map((n) => `https://lh${n}.googleusercontent.com`).join(' ')}`, // account pictures
-    "connect-src 'self' https://accounts.google.com/gsi/",
+    "connect-src 'self' https://accounts.google.com/gsi/ https://wakaba-drive-ranking.6j.workers.dev",
     'frame-src https://accounts.google.com/gsi/',
     "worker-src 'self'",
     "manifest-src 'self'",
